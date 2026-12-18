@@ -1,4 +1,4 @@
-# Band Together: milestones 1 to 3
+# Band Together: milestones 1 to 4
 
 Source: the Band Together predevelopment plan (working draft 0.1, 18 Dec 2026), page 2
 (movement and the stage table) and page 4 (milestone 1).
@@ -89,6 +89,23 @@ route sketch.
 - Checked by `tests/unit/drawer.test.ts`: the layout counts, both ledge gates, walking the
   tray route as a Scrapper and as the biggest ball, hopping onto all 5 erasers, the clip pocket
   at every size, both falls, and the leap onto the desktop clearing the level.
+
+## Milestone 4: feedback
+
+- **Desk objects** (`src/props.ts`, look only, over the same physics boxes): stacked pencils
+  with tips, ferrules and erasers as the tray walls; pink erasers with paper sleeves; black
+  binder-clip jaws with wire handles for the clip pocket; wood-grain drawer, shelf, rim and
+  desk; the ruler; a coffee mug and sticky notes.
+- **Sound** (`src/sfx.ts`, synthesised, no files): a plucked-string twang per band (rising
+  with the count), a rubbery boing for jumps that grows with charge, a landing thud, a click
+  when the charge is full, the growth chord and a clear fanfare. Mute with M or the touch
+  button; it's remembered.
+- **Cues for a silent run:** a hint line ("Roll over the rubber bands…" until the first band,
+  then "Hold Space/JUMP to squash…" if there's no charged jump after 12 s or near a ledge). A
+  marker over the nearest gate ledge turns red ("Too high: need Hopper (4 bands)") or green
+  ("Charge and jump!"). The charge ring turns green at full charge.
+- **Silent run checked** by `tests/integration/silent-run.spec.ts`, which never starts audio
+  and checks each cue appears and the charge prompt goes away after a charged jump.
 
 ## Tuning
 

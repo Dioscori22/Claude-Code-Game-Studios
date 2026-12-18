@@ -13,6 +13,8 @@ export interface Box {
   look?: string;
   /** Text for its front face. */
   label?: string;
+  /** A stage-gating ledge (cue markers). */
+  gate?: boolean;
 }
 
 const T = 1; // thickness of floor and walls, in units
@@ -36,7 +38,7 @@ export function buildRoom(t: Tuning): Box[] {
     { name: 'barrier-right', min: [W, H, 0], max: [W + T, B, D], kind: 'barrier' },
   );
   for (const b of t.room.boxes) {
-    boxes.push({ name: b.name, look: b.look, label: b.label, min: [b.x, b.y0, b.z], max: [b.x + b.w, b.y0 + b.h, b.z + b.d], kind: 'ground' });
+    boxes.push({ name: b.name, look: b.look, label: b.label, gate: b.gate, min: [b.x, b.y0, b.z], max: [b.x + b.w, b.y0 + b.h, b.z + b.d], kind: 'ground' });
   }
   return boxes;
 }

@@ -1,6 +1,6 @@
 // Touch controls for phones and tablets: a floating joystick on the left half of the screen
 // for rolling, a hold-to-charge jump button on the right, and small buttons for back to the
-// last pad, the full restart (tap twice) and pause. They feed the same key sets the keyboard does, so the rules see one input.
+// last pad, the full restart (tap twice), sound on/off and pause. They feed the same key sets the keyboard does, so the rules see one input.
 // Shown on the first touch, or at load on a device whose main pointer is coarse.
 
 /** What main.ts gives the touch layer: its key sets and a way to ask the current scene. */
@@ -95,7 +95,7 @@ export function installTouch(host: TouchHost): { stick: Stick; visible(): boolea
   jump.addEventListener('pointerup', endJump);
   jump.addEventListener('pointercancel', endJump);
 
-  // Small buttons along the top: back to the last pad, full restart, pause.
+  // Small buttons along the top: back to the last pad, full restart, sound, pause.
   const row = document.createElement('div');
   row.className = 'touch-row';
   row.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:8px';
@@ -103,7 +103,7 @@ export function installTouch(host: TouchHost): { stick: Stick; visible(): boolea
   css.textContent = `.touch-row{top:calc(10px + env(safe-area-inset-top))}
     @media (orientation: portrait){.touch-row{top:calc(118px + env(safe-area-inset-top))}}`;
   document.head.appendChild(css);
-  for (const [text, code] of [['R', 'KeyR'], ['\u21ba', 'KeyN'], ['II', 'KeyP']] as const) {
+  for (const [text, code] of [['R', 'KeyR'], ['\u21ba', 'KeyN'], ['\u266a', 'KeyM'], ['II', 'KeyP']] as const) {
     const b = button(text, 'position:static;width:44px;height:44px;font-size:17px;background:#0006;color:#fff');
     b.dataset.code = code;
     b.addEventListener('pointerdown', e => { host.gesture(); host.hit.add(code); e.preventDefault(); });

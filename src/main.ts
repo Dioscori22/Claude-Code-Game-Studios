@@ -11,6 +11,8 @@ import { loadTuning, type ConfigJson } from './game/tuning';
 import { buildRoom, surfaceBelow } from './game/world';
 import { audioContext, clock, install, manual, params, seedFrom } from './hook';
 import { installTouch } from './touch';
+import { decorFor, propFor } from './props';
+import * as sfx from './sfx';
 
 // ---- Values: data/config.json holds every tuning value ----------------------------------
 const tuning = loadTuning(config as ConfigJson, params.get('level')); // ?level=test: the movement room
@@ -59,65 +61,20 @@ function label(text: string): THREE.Texture {
   return tex;
 }
 
-// The room: floor with a one-unit grid, walls, and each level box drawn by its look. Simple
-// shapes for now (milestone 3); recognisable desk objects come in milestone 4.
-const LOOK: Record<string, string> = {
-  floor: '#c49a6c', wall: '#8c6d52', ledge: '#7f93a8', pencil: '#f2c230', clip: '#b7c0c9',
-  shelf: '#b88a5c', eraser: '#f08fa6', rim: '#6e4c33', desk: '#d9c4a0', ruler: '#f3efe2',
-};
-const mats = new Map<string, THREE.MeshStandardMaterial>();
-const mat = (look: string): THREE.MeshStandardMaterial => {
-  if (!mats.has(look)) mats.set(look, new THREE.MeshStandardMaterial({ color: LOOK[look] ?? LOOK.ledge, roughness: look === 'clip' ? 0.35 : 0.8, metalness: look === 'clip' ? 0.6 : 0 }));
-  return mats.get(look)!;
-};
+// The room: each physics box drawn as its desk object (props.ts), the test room's ledges with
+// their heights on the front, and the decor (ruler, mug, notes) that has no collision.
+const propRng = makeRng(seedFrom(config.seed) + 11);
 for (const b of boxes) {
-  if (b.kind === 'barrier') continue; // invisible: physics only
-  const size = [0, 1, 2].map(i => b.max[i] - b.min[i]);
-  const isFloor = b.name === 'floor';
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]),
-    mat(isFloor ? 'floor' : b.kind === 'wall' ? 'wall' : b.look ?? 'ledge'));
-  mesh.position.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
-  mesh.receiveShadow = true;
-  mesh.castShadow = b.kind !== 'wall' && !isFloor;
-  mesh.visible = b.name !== 'wall-front'; // the camera looks over it; it still collides
-  view.add(mesh);
-  if (b.kind === 'ground' && !isFloor) {
-    const text = b.label ?? (b.look === 'ledge' ? `${b.max[1]}` : '');
-    if (text) {
-      const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8),
-        new THREE.MeshBasicMaterial({ map: label(text), transparent: true }));
-      tag.position.set(b.look === 'ledge' ? (b.min[0] + b.max[0]) / 2 : b.min[0] + 1.2, (b.min[1] + b.max[1]) / 2, b.max[2] + 0.01);
-      view.add(tag);
-    }
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: '#dfe8f0' }));
-    edge.position.copy(mesh.position);
-    view.add(edge);
+  if (b.kind === 'barrier' || b.name === 'wall-front') continue; // physics only; the camera looks over the front
+  view.add(propFor(b, propRng));
+  if (b.look === 'ledge') {
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8),
+      new THREE.MeshBasicMaterial({ map: label(b.label ?? `${b.max[1]}`), transparent: true }));
+    tag.position.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.max[2] + 0.01);
+    view.add(tag);
   }
 }
-const GRID = Math.max(tuning.room.width, tuning.room.depth);
-const grid = new THREE.GridHelper(GRID, GRID, '#9c7a55', '#a98763');
-grid.position.set(GRID / 2, 0.002, GRID / 2);
-view.add(grid);
-
-// Decor: drawn only, no collision. The ruler gets tick marks.
-function rulerTexture(): THREE.Texture {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = LOOK.ruler; g.fillRect(0, 0, 1024, 128);
-  g.strokeStyle = '#333'; g.lineWidth = 3;
-  for (let i = 0; i <= 64; i++) { const x = 8 + i * 15.75; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, i % 8 === 0 ? 56 : i % 4 === 0 ? 38 : 22); g.stroke(); }
-  g.fillStyle = '#333'; g.font = `bold 34px ${FONT}`;
-  for (let i = 0; i <= 8; i++) g.fillText(`${i}`, 14 + i * 126, 96);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-for (const d of tuning.room.decor) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(d.w, d.h, d.d),
-    d.look === 'ruler' ? new THREE.MeshStandardMaterial({ map: rulerTexture(), roughness: 0.6 }) : mat(d.look));
-  m.position.set(d.x + d.w / 2, d.y + d.h / 2, d.z + d.d / 2);
-  m.receiveShadow = true;
-  view.add(m);
-}
+for (const d of tuning.room.decor) view.add(decorFor(d, FONT));
 
 /** The ball's look: bands as great circles in random directions, from the game's seed. */
 function bandTexture(rng: () => number): THREE.Texture {
@@ -241,8 +198,9 @@ addEventListener('pointerup', () => startAudio());
 const touch = installTouch({ down, hit, scene: () => scene, gesture: () => startAudio() });
 addEventListener('blur', () => down.clear());
 
-// ---- Sound: placeholder blips, started on the first gesture, mute on M -------------------
-let audio: { ac: AudioContext; out: GainNode } | null = null, muted = false;
+// ---- Sound: sfx.ts, started on the first gesture, mute on M (remembered) -----------------
+let audio: sfx.SfxOut | null = null, muted = false;
+try { muted = localStorage.getItem('band-together-muted') === '1'; } catch { /* no storage */ }
 function startAudio(): void {
   if (!audio) {
     const ac = audioContext();
@@ -251,32 +209,20 @@ function startAudio(): void {
   }
   if (audio.ac.state === 'suspended') void audio.ac.resume();
 }
-function setMuted(m: boolean): void { muted = m; if (audio) audio.out.gain.value = m ? 0 : config.volume.value; }
-function tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.3, slide = 1): void {
-  if (!audio || muted) return;
-  const t = audio.ac.currentTime, o = audio.ac.createOscillator(), g = audio.ac.createGain();
-  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
+function setMuted(m: boolean): void {
+  muted = m;
+  if (audio) audio.out.gain.value = m ? 0 : config.volume.value;
+  try { localStorage.setItem('band-together-muted', m ? '1' : '0'); } catch { /* no storage */ }
 }
-
-/** A soft pluck for a pickup, a little higher with each band. */
-function pluck(bands: number): void {
-  const f = 392 * 2 ** (bands / 12);
-  tone(f, 0.22, 'triangle', 0.3, 0.98);
-  tone(f * 2, 0.08, 'sine', 0.12);
-}
-/** A major chord at a growth threshold, higher for the bigger stage. */
-function chord(stage: number): void {
-  const root = 262 * 2 ** (stage * 5 / 12);
-  for (const k of [0, 4, 7, 12]) tone(root * 2 ** (k / 12), 0.9, 'triangle', 0.18);
-}
+/** Plays an effect when sound is on. */
+function play(fx: (o: sfx.SfxOut) => void): void { if (audio && !muted) fx(audio); }
 
 // ---- Scenes ---------------------------------------------------------------------------
 type Scene = { update(dt: number): void; draw(): void };
 let scene = '', state: State = newState(tuning);
 let landSquash = 0; // seconds left on the landing squash (look only)
 let growPop = 0, banner = '', bannerTime = 0, restartArmed = 0, visR = 0.5;
+let everCharged = false, wasFull = false; // for the charge prompt and the full-charge click
 const GROW_POP = 0.35, BANNER_SECONDS = 1.6; // look only
 const camPos = new THREE.Vector3(), camAim = new THREE.Vector3();
 function reset(): void {
@@ -285,7 +231,7 @@ function reset(): void {
   state = newState(tuning);
   clearWraps();
   visR = radius(state, tuning);
-  banner = ''; bannerTime = 0; restartArmed = 0;
+  banner = ''; bannerTime = 0; restartArmed = 0; everCharged = false;
   snapCamera();
 }
 function camTarget(): [THREE.Vector3, THREE.Vector3] {
@@ -333,6 +279,60 @@ function render(): void {
   if (scene === 'title') ring.visible = false;
   camera.position.copy(camPos); camera.lookAt(camAim);
   renderer.render(view, camera);
+  drawMarker();
+}
+
+// ---- Cues: what to do, shown on screen so a silent run still works ------------------------
+// A marker over the nearest gate ledge says whether this size can make it, and a hint line
+// names the next action. Plan page 4, milestone 4: "visual cues carry the instructions".
+const CUES = config.cues;
+const marker = document.createElement('div');
+marker.style.cssText = `position:fixed;left:0;top:0;pointer-events:none;font:700 17px ${FONT};padding:6px 12px;
+  border-radius:999px;white-space:nowrap;transform:translate(-50%,-100%);display:none;box-shadow:0 2px 8px #0006;z-index:1`;
+document.body.appendChild(marker);
+let markerText = '';
+
+/** The gate ledge nearest the ball, its top, and the closest point on its edge, or null. */
+function nearGate(): { top: number; at: THREE.Vector3; dist: number } | null {
+  let best: { top: number; at: THREE.Vector3; dist: number } | null = null;
+  const bottom = state.pos[1] - radius(state, tuning);
+  for (const b of boxes) {
+    if (!b.gate || b.max[1] <= bottom + 0.2) continue;
+    const cx = Math.min(Math.max(state.pos[0], b.min[0]), b.max[0]), cz = Math.min(Math.max(state.pos[2], b.min[2]), b.max[2]);
+    const dist = Math.hypot(state.pos[0] - cx, state.pos[2] - cz);
+    if (dist > CUES.gate_distance.value || (best && dist >= best.dist)) continue;
+    best = { top: b.max[1], at: new THREE.Vector3(cx, b.max[1] + 0.4, cz), dist };
+  }
+  return best;
+}
+
+/** Places the gate marker: green "Jump!" when this size can make it, else the size it needs. */
+function drawMarker(): void {
+  const g = scene === 'play' ? nearGate() : null;
+  if (!g) { marker.style.display = 'none'; return; }
+  const floor = surfaceBelow(boxes, state.pos[0], state.pos[2], state.pos[1] - radius(state, tuning) + 0.01);
+  const need = g.top - floor;
+  const st = stageOf(state, tuning);
+  const ok = st.maxRise >= need + 0.15;
+  const needed = tuning.stages.find(s => s.maxRise >= need + 0.15);
+  const text = ok ? '&#8593; Charge and jump!' : needed ? `Too high: need ${needed.name} (${needed.minBands} bands)` : 'Too high';
+  if (text !== markerText) {
+    marker.innerHTML = text; markerText = text;
+    marker.style.background = ok ? '#2fa84f' : '#c0392b'; marker.style.color = '#fff';
+  }
+  const p = g.at.clone().project(camera);
+  const rect = canvas.getBoundingClientRect();
+  marker.style.left = `${rect.left + ((p.x + 1) / 2) * rect.width}px`;
+  marker.style.top = `${rect.top + ((1 - p.y) / 2) * rect.height}px`;
+  marker.style.display = p.z < 1 ? 'block' : 'none';
+}
+
+/** The hint line: the next thing to do, until the player has shown they know it. */
+function hint(): string {
+  const space = touch.visible() ? 'JUMP' : 'Space';
+  if (state.bands === 0 && state.t < 25) return 'Roll over the rubber bands to wind them on';
+  if (!everCharged && (state.t > CUES.charge_prompt_seconds.value || nearGate())) return `Hold ${space} to squash, let go to jump higher`;
+  return '';
 }
 
 /** The HUD's next goal: how many bands until the next size. */
@@ -352,10 +352,12 @@ function hud(): string {
       <div style="font-size:20px"><b>${state.bands}</b> / ${tuning.pickups.length} bands</div>
       <div style="opacity:.85">${nextTarget()}</div></div>
     ${bannerTime > 0 ? `<div style="position:fixed;left:0;right:0;top:34%;text-align:center;font-size:min(56px,12vw);font-weight:800;color:#ffd34d">${banner}</div>` : ''}
+    ${hint() ? `<div style="position:fixed;left:0;right:0;${touch.visible() ? 'top:calc(64px + env(safe-area-inset-top))' : 'bottom:40px'};text-align:center;padding:0 12px">
+      <span style="background:#000a;padding:8px 16px;border-radius:999px;font-size:18px">${hint()}</span></div>` : ''}
     ${restartArmed > 0 ? `<div style="position:fixed;left:0;right:0;top:48%;text-align:center;font-size:20px;font-weight:700">${touch.visible() ? 'Tap &#8634; again to restart the room' : 'Press N again to restart the room'}</div>` : ''}
     <div style="position:fixed;right:calc(16px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));text-align:right;line-height:1.5">
       <div>Last rise <b>${rise}</b> (${Math.round(state.lastCharge * 100)}% charge)</div>
-      <div>Jumps ${state.jumps}</div>
+      <div>Jumps ${state.jumps}${muted ? ' &middot; muted' : ''}</div>
       ${touch.visible() ? '' : `<div>${state.tapMode ? 'Tap-to-charge: ON (T)' : 'Hold to charge (T to toggle)'}</div>`}
       ${state.jump === 'charging' ? `<div>Charge ${pct}%</div>` : ''}</div>
     ${touch.visible() ? '' : `<div style="position:fixed;left:0;right:0;bottom:10px;text-align:center;opacity:.75;font-size:15px">
@@ -364,7 +366,7 @@ function hud(): string {
 
 const scenes: Record<string, Scene> = {
   title: {
-    update() { if (pressed('Enter') || pressed('Space')) { reset(); tone(440, 0.1); scene = 'play'; } },
+    update() { if (pressed('Enter') || pressed('Space')) { reset(); play(o => sfx.blip(o, 440)); scene = 'play'; } },
     draw() {
       say(`<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;background:#0006;padding:0 16px;text-align:center">
         <div style="font-size:min(48px,11vw);font-weight:800">${TITLE}</div>
@@ -380,7 +382,7 @@ const scenes: Record<string, Scene> = {
       if (pressed('KeyT')) { state.tapMode = !state.tapMode; state.toggleHeld = false; }
       if (pressed('KeyR')) { recover(state, tuning); snapCamera(); }
       if (pressed('KeyN')) {
-        if (restartArmed > 0) { restart(state, tuning); clearWraps(); visR = radius(state, tuning); restartArmed = 0; snapCamera(); tone(262, 0.3, 'triangle', 0.25); }
+        if (restartArmed > 0) { restart(state, tuning); clearWraps(); visR = radius(state, tuning); restartArmed = 0; snapCamera(); play(o => sfx.blip(o, 262, 0.7)); }
         else restartArmed = tuning.restartConfirmSeconds;
       }
       restartArmed = Math.max(0, restartArmed - dt);
@@ -388,13 +390,16 @@ const scenes: Record<string, Scene> = {
       const z = (held('ArrowDown', 'KeyS') ? 1 : 0) - (held('ArrowUp', 'KeyW') ? 1 : 0) + touch.stick.z;
       update(state, { x, z, jumpDown: held('Space'), jumpPressed: pressed('Space') }, tuning, boxes, dt);
       for (const e of state.events) {
-        if (e.type === 'jump') tone(220 + 330 * e.charge, 0.18, 'triangle', 0.25, 1.8);
-        if (e.type === 'respawn') { tone(330, 0.25, 'sine', 0.25, 0.5); snapCamera(); }
-        if (e.type === 'pickup') { addWrap(e.index); pluck(e.bands); }
-        if (e.type === 'grow') { growPop = GROW_POP; banner = `${tuning.stages[e.stage].name}!`; bannerTime = BANNER_SECONDS; chord(e.stage); }
-        if (e.type === 'clear') { scene = 'clear'; for (const k of [0, 4, 7, 12, 16]) tone(392 * 2 ** (k / 12), 1.2, 'triangle', 0.15); }
-        if (e.type === 'land' && e.speed > 3) { tone(90, 0.12, 'sine', Math.min(0.4, e.speed / 30)); landSquash = 0.12; }
+        if (e.type === 'jump') { play(o => sfx.boing(o, e.charge)); everCharged ||= e.charge >= 0.5; }
+        if (e.type === 'respawn') { play(o => sfx.blip(o, 330, 0.5)); snapCamera(); }
+        if (e.type === 'pickup') { addWrap(e.index); play(o => sfx.pluck(o, e.bands)); }
+        if (e.type === 'grow') { growPop = GROW_POP; banner = `${tuning.stages[e.stage].name}!`; bannerTime = BANNER_SECONDS; play(o => sfx.chord(o, e.stage)); }
+        if (e.type === 'clear') { scene = 'clear'; play(sfx.fanfare); }
+        if (e.type === 'land' && e.speed > 3) { play(o => sfx.thud(o, e.speed)); landSquash = 0.12; }
       }
+      const full = charge(state, tuning) >= 1;
+      if (full && !wasFull) play(sfx.fullCharge);
+      wasFull = full;
       landSquash = Math.max(0, landSquash - dt);
       growPop = Math.max(0, growPop - dt);
       bannerTime = Math.max(0, bannerTime - dt);
@@ -406,7 +411,7 @@ const scenes: Record<string, Scene> = {
   },
   clear: {
     update(dt) {
-      if (pressed('Enter') || pressed('Space')) { restart(state, tuning); clearWraps(); visR = radius(state, tuning); snapCamera(); tone(440, 0.1); scene = 'play'; }
+      if (pressed('Enter') || pressed('Space')) { restart(state, tuning); clearWraps(); visR = radius(state, tuning); snapCamera(); everCharged = false; play(o => sfx.blip(o, 440)); scene = 'play'; }
       const [p, a] = camTarget();
       const f = 1 - Math.exp(-dt / CAM.lag);
       camPos.lerp(p, f); camAim.lerp(a, f);

@@ -24,6 +24,8 @@ export interface LevelBox {
   y0: number;
   /** Text on its front face, such as a height. */
   label?: string;
+  /** A ledge that gates a stage: shows a 'need' or 'jump' cue when the ball is near. */
+  gate?: boolean;
 }
 
 /** A drawn-only object (no collision), such as the ruler lying on the rim. */

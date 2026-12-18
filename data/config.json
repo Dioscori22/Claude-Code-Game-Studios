@@ -257,7 +257,7 @@
           "h": 1.6,
           "y0": 0,
           "source": "plan: divider +1.6",
-          "label": "1.6"
+          "gate": true
         },
         {
           "name": "Eraser 1",
@@ -320,7 +320,7 @@
           "h": 4.3,
           "y0": 0,
           "source": "plan: rim +2.7 above the shelf",
-          "label": "+2.7"
+          "gate": true
         },
         {
           "name": "Desktop",
@@ -343,6 +343,36 @@
           "d": 1.6,
           "y": 4.3,
           "h": 0.06
+        },
+        {
+          "name": "Mug",
+          "look": "mug",
+          "x": 30.5,
+          "z": 1.0,
+          "w": 2.2,
+          "d": 2.2,
+          "y": 4.3,
+          "h": 2.6
+        },
+        {
+          "name": "Sticky note",
+          "look": "note",
+          "x": 28.0,
+          "z": 9.5,
+          "w": 2.2,
+          "d": 2.2,
+          "y": 4.3,
+          "h": 0.03
+        },
+        {
+          "name": "Sticky note",
+          "look": "note",
+          "x": 9.4,
+          "z": 2.0,
+          "w": 1.6,
+          "d": 1.6,
+          "y": 0,
+          "h": 0.02
         }
       ],
       "pickups": [
@@ -468,7 +498,8 @@
           "w": 5,
           "d": 4,
           "h": 1.6,
-          "source": "plan (divider lip)"
+          "source": "plan (divider lip)",
+          "gate": true
         },
         {
           "name": "Rim",
@@ -478,7 +509,8 @@
           "w": 5,
           "d": 4,
           "h": 2.7,
-          "source": "plan (drawer rim)"
+          "source": "plan (drawer rim)",
+          "gate": true
         }
       ],
       "pickups": [
@@ -579,5 +611,24 @@
     "lag": 0.12,
     "source": "guess",
     "note": "fixed angle, elevated, follows the ball"
+  },
+  "cues": {
+    "_readme": "On-screen cues that carry the instructions in a silent run (plan page 4, milestone 4).",
+    "gate_distance": {
+      "value": 3.5,
+      "min": 1,
+      "max": 8,
+      "step": 0.5,
+      "source": "guess",
+      "note": "how close to a gate ledge before its 'need' or 'jump' marker shows"
+    },
+    "charge_prompt_seconds": {
+      "value": 12,
+      "min": 3,
+      "max": 60,
+      "step": 1,
+      "source": "guess",
+      "note": "show the charge prompt if no charged jump yet by then (plan p5: show it sooner if players stall)"
+    }
   }
 }
