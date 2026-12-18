@@ -1,7 +1,7 @@
-Reviewed-Content-Hash: src/main.ts 1e19fdfc7a45d3c0584edc55c9fa0ed464f85a19
+Reviewed-Content-Hash: src/main.ts 2fe19b7de275351df04175deb7dc93be05eb750b
 Reviewed-Content-Hash: src/touch.ts 2da090b9901222193b261443ca9c85a46a60c940
 Reviewed-Content-Hash: src/game/rules.ts 3007f11cbfbf86a220c24185ba47b9127889f926
 Reviewed-Content-Hash: src/game/tuning.ts c9fc2d80980bdd95b45b40be987297b7bd6c4cc9
 Reviewed-Content-Hash: src/game/world.ts 9b2e8f673dc5b22b17aabf3c61634bf66142a4d3
-Reviewed-Content-Hash: data/config.json 78a0ee1d29c6f949f99b07d82b9affe76ddd5301
+Reviewed-Content-Hash: data/config.json 1729f0282338f603717378640bdd6ae107818eda
 Reviewed-Content-Hash: index.html 55cf4768569fdad94c5724f8c3422f87263b5595

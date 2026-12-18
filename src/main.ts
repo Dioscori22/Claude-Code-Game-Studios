@@ -130,14 +130,17 @@ function addWrap(index: number): void {
 }
 function clearWraps(): void { for (const m of wraps) ball.remove(m); wraps.length = 0; }
 
-// The loops to pick up: spinning bands hovering over their spots.
-const loopGeo = new THREE.TorusGeometry(0.28, 0.06, 10, 32);
+// The loops to pick up: bands lying still and flat on their surfaces.
+const loopGeo = new THREE.TorusGeometry(0.3, 0.05, 10, 40);
 const loops = tuning.pickups.map((p, i) => {
   const m = new THREE.Mesh(loopGeo, new THREE.MeshStandardMaterial({
     color: BAND_COLOURS[i % BAND_COLOURS.length], roughness: 0.4, emissive: BAND_COLOURS[i % BAND_COLOURS.length], emissiveIntensity: 0.25,
   }));
   m.position.set(p.x, p.height + tuning.pickupHover, p.z);
-  m.castShadow = true;
+  m.rotation.x = -Math.PI / 2; // flat on the surface
+  m.scale.set(1, 0.8 + 0.4 * ((i * 37) % 10) / 10, 1); // a little stretched, each its own way
+  m.rotation.z = i * 1.3;
+  m.receiveShadow = true;
   view.add(m);
   return m;
 });
@@ -278,12 +281,8 @@ function render(): void {
   const vr = visR * pop;
   body.scale.set(sxz * vr * 2, sy * vr * 2, sxz * vr * 2);
   body.position.set(state.pos[0], state.pos[1] - r + vr * sy, state.pos[2]);
-  // Loops: spin and bob; gone once taken.
-  loops.forEach((m, i) => {
-    m.visible = !state.taken[i] && scene !== 'title';
-    m.rotation.set(0.9, state.t * 2 + i, 0);
-    m.position.y = tuning.pickups[i].height + tuning.pickupHover + Math.sin(state.t * 3 + i) * 0.06;
-  });
+  // Loops: still on the surface; gone once taken.
+  loops.forEach((m, i) => { m.visible = !state.taken[i] && scene !== 'title'; });
   pads.forEach((m, i) => { (m.material as THREE.MeshBasicMaterial).opacity = i === state.pad ? 0.6 : 0.2; });
   // Contact shadow on the surface below the ball's bottom.
   const bottom = state.pos[1] - r;

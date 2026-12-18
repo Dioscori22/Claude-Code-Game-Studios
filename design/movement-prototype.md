@@ -50,7 +50,8 @@ widens its view, but the room's sides get cut off.
 
 ## Milestone 2: growth
 
-- 12 loops in the test room (a guessed layout; milestone 3 moves them into the drawer): 4 on
+- 12 loops lying flat and still on their surfaces (Trent asked for static, not floating), in a
+  guessed layout that milestone 3 moves into the drawer: 4 on
   the floor leading to the lip, 5 on top of the lip, and 3 as a floor detour standing in for
   the bonus pocket. Each one is a separate pickup and counts once.
 - The ball grows only at 4 bands (Hopper: size 1.3, rise 2.1) and 9 bands (Springer: size 1.6,
