@@ -29,6 +29,11 @@ Controls: WASD or arrows roll; hold Space to squash and let go to jump (tap = ho
 full); T switches tap-to-charge; 1 / 2 / 3 swap between the three sizes (a stand-in until
 pickups exist in milestone 2); R goes back to the start; P pauses; M mutes.
 
+On a phone or tablet (shown on the first touch): drag anywhere on the left side for a
+floating joystick, and hold the yellow JUMP button to charge (same tap/hold timing). The round
+buttons along the top are 1 / 2 / 3, R and pause. Sideways works best: upright, the camera
+widens its view, but the room's sides get cut off.
+
 ## What is in it
 
 - A plain 16 x 12 room with walls, and two ledges against the back wall: the **1.6 lip** and

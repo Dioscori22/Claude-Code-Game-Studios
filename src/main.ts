@@ -9,17 +9,20 @@ import { STEP, charge, makeRng, newState, radius, resetBall, setStage, stageOf, 
 import { loadTuning, type ConfigJson } from './game/tuning';
 import { buildRoom, surfaceBelow } from './game/world';
 import { audioContext, clock, install, manual, params, seedFrom } from './hook';
+import { installTouch } from './touch';
 
 // ---- Values: data/config.json holds every tuning value ----------------------------------
 const tuning = loadTuning(config as ConfigJson);
 const boxes = buildRoom(tuning);
 const CAM = config.camera;
-const ASPECT = 16 / 9;
 const FONT = 'system-ui, sans-serif';
 const TITLE = document.title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const CONTROLS = [
   'WASD / Arrows: roll', 'Hold Space: squash, let go to jump (tap = hop)', 'T: tap-to-charge mode',
   '1 / 2 / 3: test size', 'R: back to start', 'P: pause &middot; M: mute',
+];
+const TOUCH_CONTROLS = [
+  'Drag on the left: roll', 'Hold JUMP to squash, let go to jump', 'Tap JUMP for a small hop', '1 / 2 / 3: test size &middot; R: back to start', 'Best played sideways',
 ];
 const BAND_COLOURS = ['#d9473f', '#f2b134', '#3f88c5', '#44a36b', '#e86f2d', '#b05cc4', '#c9b38f'];
 
@@ -31,7 +34,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap; // soft since r182
 const view = new THREE.Scene();
 view.background = new THREE.Color('#2a2420');
-const camera = new THREE.PerspectiveCamera(CAM.fov, ASPECT, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(CAM.fov, 16 / 9, 0.1, 200);
 view.add(new THREE.HemisphereLight('#fff6e8', '#5a4636', 1.4));
 const sun = new THREE.DirectionalLight('#ffffff', 1.6);
 sun.position.set(tuning.room.width * 0.3, 14, tuning.room.depth + 4);
@@ -143,10 +146,14 @@ document.body.appendChild(words);
 let shown = '';
 function say(html: string): void { if (html !== shown) { words.innerHTML = html; shown = html; } }
 
-function fit(): void {
-  const w = Math.min(innerWidth, innerHeight * ASPECT), h = w / ASPECT;
-  renderer.setSize(Math.round(w), Math.round(h));
-  canvas.style.marginTop = `${Math.max(0, Math.floor((innerHeight - h) / 2))}px`;
+function fit(): void { // fills the window, phone portrait included
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  // Keep about the same width of room in view on a tall screen: widen the vertical angle.
+  const wide = 16 / 9, a = Math.min(camera.aspect, wide);
+  const half = Math.atan(Math.tan((CAM.fov * Math.PI) / 360) * Math.min(wide / a, 1.9));
+  camera.fov = (half * 360) / Math.PI;
+  camera.updateProjectionMatrix();
   if (scene) scenes[scene].draw();
 }
 
@@ -161,6 +168,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('pointerup', () => startAudio());
+const touch = installTouch({ down, hit, scene: () => scene, gesture: () => startAudio() });
 addEventListener('blur', () => down.clear());
 
 // ---- Sound: placeholder blips, started on the first gesture, mute on M -------------------
@@ -237,28 +245,28 @@ function hud(): string {
   const st = stageOf(state, tuning);
   const rise = state.lastRise < 0 ? '&ndash;' : state.lastRise.toFixed(2);
   const pct = Math.round(charge(state, tuning) * 100);
-  return `<div style="position:fixed;left:16px;top:12px;line-height:1.5">
+  return `<div style="position:fixed;left:calc(16px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));line-height:1.5">
       <div style="font-size:26px;font-weight:700">${st.name}</div>
       <div>Size ${st.diameter.toFixed(1)} &middot; full jump ${st.maxRise.toFixed(1)}</div>
       <div style="opacity:.8">Test sizes: 1 / 2 / 3</div></div>
-    <div style="position:fixed;right:16px;top:12px;text-align:right;line-height:1.5">
+    <div style="position:fixed;right:calc(16px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));text-align:right;line-height:1.5">
       <div>Last rise <b>${rise}</b> (${Math.round(state.lastCharge * 100)}% charge)</div>
       <div>Jumps ${state.jumps}</div>
-      <div>${state.tapMode ? 'Tap-to-charge: ON (T)' : 'Hold to charge (T to toggle)'}</div>
+      ${touch.visible() ? '' : `<div>${state.tapMode ? 'Tap-to-charge: ON (T)' : 'Hold to charge (T to toggle)'}</div>`}
       ${state.jump === 'charging' ? `<div>Charge ${pct}%</div>` : ''}</div>
-    <div style="position:fixed;left:0;right:0;bottom:10px;text-align:center;opacity:.75;font-size:15px">
-      WASD/Arrows roll &middot; Hold Space to squash, let go to jump &middot; R start &middot; P pause &middot; M mute</div>`;
+    ${touch.visible() ? '' : `<div style="position:fixed;left:0;right:0;bottom:10px;text-align:center;opacity:.75;font-size:15px">
+      WASD/Arrows roll &middot; Hold Space to squash, let go to jump &middot; R start &middot; P pause &middot; M mute</div>`}`;
 }
 
 const scenes: Record<string, Scene> = {
   title: {
     update() { if (pressed('Enter') || pressed('Space')) { reset(); tone(440, 0.1); scene = 'play'; } },
     draw() {
-      say(`<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;background:#0006">
-        <div style="font-size:48px;font-weight:800">${TITLE}</div>
+      say(`<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;background:#0006;padding:0 16px;text-align:center">
+        <div style="font-size:min(48px,11vw);font-weight:800">${TITLE}</div>
         <div style="opacity:.8;margin-bottom:.6em">Movement test room</div>
-        ${CONTROLS.map(c => `<div>${c}</div>`).join('')}
-        <div style="margin-top:.8em;font-weight:700">Enter to start</div></div>`);
+        ${(touch.visible() ? TOUCH_CONTROLS : CONTROLS).map(c => `<div>${c}</div>`).join('')}
+        <div style="margin-top:.8em;font-weight:700">${touch.visible() ? 'Tap to start' : 'Enter to start'}</div></div>`);
       render();
     },
   },
@@ -268,8 +276,8 @@ const scenes: Record<string, Scene> = {
       if (pressed('KeyT')) { state.tapMode = !state.tapMode; state.toggleHeld = false; }
       if (pressed('KeyR')) { resetBall(state, tuning); snapCamera(); }
       for (const [i, code] of ['Digit1', 'Digit2', 'Digit3'].entries()) if (pressed(code)) setStage(state, tuning, i);
-      const x = (held('ArrowRight', 'KeyD') ? 1 : 0) - (held('ArrowLeft', 'KeyA') ? 1 : 0);
-      const z = (held('ArrowDown', 'KeyS') ? 1 : 0) - (held('ArrowUp', 'KeyW') ? 1 : 0);
+      const x = (held('ArrowRight', 'KeyD') ? 1 : 0) - (held('ArrowLeft', 'KeyA') ? 1 : 0) + touch.stick.x;
+      const z = (held('ArrowDown', 'KeyS') ? 1 : 0) - (held('ArrowUp', 'KeyW') ? 1 : 0) + touch.stick.z;
       update(state, { x, z, jumpDown: held('Space'), jumpPressed: pressed('Space') }, tuning, boxes, dt);
       for (const e of state.events) {
         if (e.type === 'jump') tone(220 + 330 * e.charge, 0.18, 'triangle', 0.25, 1.8);
