@@ -9,11 +9,15 @@ export interface Box {
   max: [number, number, number];
   /** Floor and ledges are 'ground'; walls are 'wall'; 'barrier' is an invisible wall top (same physics, not drawn). */
   kind: 'ground' | 'wall' | 'barrier';
+  /** How main.ts draws it (a level box's look); absent for floor and walls. */
+  look?: string;
+  /** Text for its front face. */
+  label?: string;
 }
 
 const T = 1; // thickness of floor and walls, in units
 
-/** Builds the plain room from the tuning: a floor, walls all round and the ledges on the floor. */
+/** Builds the level from the tuning: a floor, walls all round, invisible wall tops and the level's boxes. */
 export function buildRoom(t: Tuning): Box[] {
   const { width: W, depth: D, wallHeight: H } = t.room;
   const boxes: Box[] = [
@@ -31,8 +35,8 @@ export function buildRoom(t: Tuning): Box[] {
     { name: 'barrier-left', min: [-T, H, 0], max: [0, B, D], kind: 'barrier' },
     { name: 'barrier-right', min: [W, H, 0], max: [W + T, B, D], kind: 'barrier' },
   );
-  for (const l of t.room.ledges) {
-    boxes.push({ name: l.name, min: [l.x, 0, l.z], max: [l.x + l.w, l.height, l.z + l.d], kind: 'ground' });
+  for (const b of t.room.boxes) {
+    boxes.push({ name: b.name, look: b.look, label: b.label, min: [b.x, b.y0, b.z], max: [b.x + b.w, b.y0 + b.h, b.z + b.d], kind: 'ground' });
   }
   return boxes;
 }

@@ -7,7 +7,8 @@ import { STEP, makeRng, newState, update, setStage, radius, recover, restart, st
 import { loadTuning, type ConfigJson } from '../../src/game/tuning';
 import { buildRoom, surfaceBelow } from '../../src/game/world';
 
-const tuning = loadTuning(config as ConfigJson);
+// The movement test room (?level=test): two ledges, 1.6 and 2.7. The drawer has its own file.
+const tuning = loadTuning(config as ConfigJson, 'test');
 const room = buildRoom(tuning);
 const NONE: Input = { x: 0, z: 0, jumpDown: false, jumpPressed: false };
 const FULL_STEPS = Math.ceil(tuning.fullChargeSeconds / STEP) + 2;
@@ -128,7 +129,7 @@ describe('rolling', () => {
 describe('the two ledges', () => {
   /** Puts the ball 2.5 units in front of a ledge, rolls at it while charging, releases at full. */
   function tryLedge(stage: number, ledge: number): boolean {
-    const l = tuning.room.ledges[ledge];
+    const l = tuning.room.boxes[ledge];
     const s = newState(tuning, stage);
     const r = radius(s, tuning);
     s.pos = [l.x + l.w / 2, r, l.z + l.d + r + 2.5];
@@ -136,7 +137,7 @@ describe('the two ledges', () => {
     run(s, { ...NONE, z: -1, jumpDown: true }, FULL_STEPS);
     update(s, { ...NONE, z: -1 }, tuning, room, STEP);
     run(s, { ...NONE, z: -1 }, 120);
-    return s.grounded && Math.abs(s.pos[1] - r - l.height) < 1e-3;
+    return s.grounded && Math.abs(s.pos[1] - r - l.h) < 1e-3;
   }
 
   it('Scrapper cannot climb the 1.6 lip; Hopper and Springer can', () => {
@@ -161,19 +162,19 @@ describe('stages and the shadow', () => {
   });
 
   it('the shadow lands on the ledge top when the ball is over it', () => {
-    const l = tuning.room.ledges[0];
-    expect(surfaceBelow(room, l.x + 1, l.z + 1, l.height + 2)).toBe(l.height);
-    expect(surfaceBelow(room, l.x + 1, l.z + 1, l.height - 0.5)).toBe(0);
+    const l = tuning.room.boxes[0];
+    expect(surfaceBelow(room, l.x + 1, l.z + 1, l.h + 2)).toBe(l.h);
+    expect(surfaceBelow(room, l.x + 1, l.z + 1, l.h - 0.5)).toBe(0);
     expect(surfaceBelow(room, l.x + l.w + 1, l.z + 1, 5)).toBe(0);
   });
 });
 
 describe('staying in the room', () => {
   it.each([[0, -1], [1, 0], [1, -1]])('a Springer full jump off the rim toward (%d, %d) stays inside the walls', (x, z) => {
-    const l = tuning.room.ledges[1];
+    const l = tuning.room.boxes[1];
     const s = newState(tuning, 2);
     const r = radius(s, tuning);
-    s.pos = [l.x + l.w / 2, l.height + r, l.z + l.d / 2];
+    s.pos = [l.x + l.w / 2, l.h + r, l.z + l.d / 2];
     update(s, { x, z, jumpDown: true, jumpPressed: true }, tuning, room, STEP);
     run(s, { x, z, jumpDown: true }, FULL_STEPS);
     run(s, { x, z, jumpDown: false, jumpPressed: false }, 240);

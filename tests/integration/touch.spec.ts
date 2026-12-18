@@ -10,7 +10,7 @@ const build = (query: string): string => `${pathToFileURL(resolve('dist-single/i
 type BallState = { pos: number[]; jumps: number; lastRise: number };
 
 test('on a phone, a tap starts, the stick rolls and holding JUMP charges a full jump', async ({ page }) => {
-  await page.goto(build('manual=1'));
+  await page.goto(build('manual=1&level=test'));
   await expect.poll(() => page.evaluate(() => typeof window.game?.step)).toBe('function');
   await expect(page.getByText('JUMP', { exact: true })).toBeVisible();
   const result = await page.evaluate(() => {

@@ -1,71 +1,583 @@
 {
   "_readme": "Every Band Together tuning value. 1 unit = the starting (Scrapper) diameter. Rise = floor to the bottom of the ball at the apex. source 'plan' = from the predevelopment PDF; 'guess' = a starting value picked for the prototype, to be tuned by feel.",
   "seed": 1,
-  "volume": { "value": 0.4, "min": 0, "max": 1, "step": 0.05, "source": "guess" },
-
+  "volume": {
+    "value": 0.4,
+    "min": 0,
+    "max": 1,
+    "step": 0.05,
+    "source": "guess"
+  },
   "stages": [
-    { "name": "Scrapper", "min_bands": 0, "max_bands": 3, "diameter": 1.0, "max_rise": 1.2, "source": "plan" },
-    { "name": "Hopper", "min_bands": 4, "max_bands": 8, "diameter": 1.3, "max_rise": 2.1, "source": "plan" },
-    { "name": "Springer", "min_bands": 9, "max_bands": 12, "diameter": 1.6, "max_rise": 3.4, "source": "plan" }
+    {
+      "name": "Scrapper",
+      "min_bands": 0,
+      "max_bands": 3,
+      "diameter": 1.0,
+      "max_rise": 1.2,
+      "source": "plan"
+    },
+    {
+      "name": "Hopper",
+      "min_bands": 4,
+      "max_bands": 8,
+      "diameter": 1.3,
+      "max_rise": 2.1,
+      "source": "plan"
+    },
+    {
+      "name": "Springer",
+      "min_bands": 9,
+      "max_bands": 12,
+      "diameter": 1.6,
+      "max_rise": 3.4,
+      "source": "plan"
+    }
   ],
-
   "jump": {
-    "full_charge_seconds": { "value": 0.6, "min": 0.2, "max": 1.5, "step": 0.05, "source": "plan" },
-    "hop_fraction": { "value": 0.35, "min": 0.1, "max": 0.8, "step": 0.05, "source": "guess", "note": "a tap reaches this share of the stage's max rise" },
-    "gravity": { "value": 30, "min": 10, "max": 60, "step": 1, "source": "guess", "note": "units/s^2; higher = snappier, shorter air time" },
-    "coyote_seconds": { "value": 0.1, "min": 0, "max": 0.3, "step": 0.01, "source": "guess" },
-    "buffer_seconds": { "value": 0.15, "min": 0, "max": 0.4, "step": 0.01, "source": "guess", "note": "a release just before landing still jumps on touchdown" }
+    "full_charge_seconds": {
+      "value": 0.6,
+      "min": 0.2,
+      "max": 1.5,
+      "step": 0.05,
+      "source": "plan"
+    },
+    "hop_fraction": {
+      "value": 0.35,
+      "min": 0.1,
+      "max": 0.8,
+      "step": 0.05,
+      "source": "guess",
+      "note": "a tap reaches this share of the stage's max rise"
+    },
+    "gravity": {
+      "value": 30,
+      "min": 10,
+      "max": 60,
+      "step": 1,
+      "source": "guess",
+      "note": "units/s^2; higher = snappier, shorter air time"
+    },
+    "coyote_seconds": {
+      "value": 0.1,
+      "min": 0,
+      "max": 0.3,
+      "step": 0.01,
+      "source": "guess"
+    },
+    "buffer_seconds": {
+      "value": 0.15,
+      "min": 0,
+      "max": 0.4,
+      "step": 0.01,
+      "source": "guess",
+      "note": "a release just before landing still jumps on touchdown"
+    }
   },
-
   "roll": {
-    "max_speed": { "value": 5, "min": 1, "max": 12, "step": 0.5, "source": "guess", "note": "units/s" },
-    "accel": { "value": 28, "min": 5, "max": 80, "step": 1, "source": "guess" },
-    "brake": { "value": 14, "min": 2, "max": 60, "step": 1, "source": "guess", "note": "slow-down with no input, on the ground" },
-    "air_control": { "value": 0.55, "min": 0, "max": 1, "step": 0.05, "source": "guess", "note": "plan asks for midair steering; share of ground accel" },
-    "charge_move_factor": { "value": 0.4, "min": 0, "max": 1, "step": 0.05, "source": "guess", "note": "top speed share while squashing" }
+    "max_speed": {
+      "value": 5,
+      "min": 1,
+      "max": 12,
+      "step": 0.5,
+      "source": "guess",
+      "note": "units/s"
+    },
+    "accel": {
+      "value": 28,
+      "min": 5,
+      "max": 80,
+      "step": 1,
+      "source": "guess"
+    },
+    "brake": {
+      "value": 14,
+      "min": 2,
+      "max": 60,
+      "step": 1,
+      "source": "guess",
+      "note": "slow-down with no input, on the ground"
+    },
+    "air_control": {
+      "value": 0.55,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "source": "guess",
+      "note": "plan asks for midair steering; share of ground accel"
+    },
+    "charge_move_factor": {
+      "value": 0.4,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "source": "guess",
+      "note": "top speed share while squashing"
+    }
   },
-
   "bounce": {
-    "floor_restitution": { "value": 0.35, "min": 0, "max": 0.9, "step": 0.05, "source": "guess" },
-    "min_bounce_speed": { "value": 2.5, "min": 0, "max": 6, "step": 0.1, "source": "guess", "note": "impacts slower than this stop dead, so small rebounds die fast" },
-    "wall_restitution": { "value": 0.3, "min": 0, "max": 0.9, "step": 0.05, "source": "guess" }
+    "floor_restitution": {
+      "value": 0.35,
+      "min": 0,
+      "max": 0.9,
+      "step": 0.05,
+      "source": "guess"
+    },
+    "min_bounce_speed": {
+      "value": 2.5,
+      "min": 0,
+      "max": 6,
+      "step": 0.1,
+      "source": "guess",
+      "note": "impacts slower than this stop dead, so small rebounds die fast"
+    },
+    "wall_restitution": {
+      "value": 0.3,
+      "min": 0,
+      "max": 0.9,
+      "step": 0.05,
+      "source": "guess"
+    }
   },
-
-  "room": {
-    "width": 16, "depth": 12, "wall_height": 4, "source": "guess",
-    "barrier_height": 30, "_barrier_note": "invisible wall tops; must exceed the highest ledge + Springer rise + diameter (2.7 + 3.4 + 1.6 = 7.7)",
-    "fall_limit": -3, "_fall_note": "a ball centre below this height respawns at the start",
-    "start": { "x": 8, "z": 9.5 },
-    "ledges": [
-      { "name": "Lip", "height": 1.6, "x": 0, "z": 0, "w": 5, "d": 4, "source": "plan (divider lip)" },
-      { "name": "Rim", "height": 2.7, "x": 11, "z": 0, "w": 5, "d": 4, "source": "plan (drawer rim)" }
-    ]
-  },
-
   "pickups": {
-    "_readme": "12 loops for the test room (plan p2/p4). 4 on the floor lead to the 1.6 lip, 5 sit on the lip, 3 are a floor detour (the bonus pocket's stand-in). height = the surface they hover over. Layout is a guess; milestone 3 moves them into the drawer.",
-    "radius": { "value": 0.35, "min": 0.1, "max": 1, "step": 0.05, "source": "guess", "note": "pickup reach added to the ball radius" },
-    "hover": { "value": 0.05, "min": 0, "max": 1.5, "step": 0.01, "source": "Trent", "note": "height of a loop's centre above its surface: lying flat on it" },
-    "list": [
-      { "x": 6.5, "z": 8.2, "height": 0 }, { "x": 4.5, "z": 8.8, "height": 0 },
-      { "x": 2.8, "z": 7.0, "height": 0 }, { "x": 4.8, "z": 5.6, "height": 0 },
-      { "x": 1.0, "z": 1.2, "height": 1.6 }, { "x": 2.0, "z": 2.9, "height": 1.6 },
-      { "x": 3.0, "z": 1.2, "height": 1.6 }, { "x": 4.0, "z": 2.9, "height": 1.6 },
-      { "x": 4.3, "z": 0.9, "height": 1.6 },
-      { "x": 11.0, "z": 8.0, "height": 0 }, { "x": 13.0, "z": 6.8, "height": 0 }, { "x": 14.6, "z": 9.6, "height": 0 }
-    ]
+    "_readme": "Pickup reach and resting height, shared by every level; each level lists its own loops.",
+    "radius": {
+      "value": 0.35,
+      "min": 0.1,
+      "max": 1,
+      "step": 0.05,
+      "source": "guess",
+      "note": "pickup reach added to the ball radius"
+    },
+    "hover": {
+      "value": 0.05,
+      "min": 0,
+      "max": 1.5,
+      "step": 0.01,
+      "source": "Trent",
+      "note": "height of a loop's centre above its surface: lying flat on it"
+    }
   },
-
-  "safe_pads": {
-    "_readme": "R returns the ball to the last pad it stood on, bands kept (plan p2 'Protect the run'). A fall out of the world does the same.",
-    "list": [
-      { "name": "Start", "x": 8, "z": 9.5, "height": 0, "radius": 1.0 },
-      { "name": "Lip", "x": 2.5, "z": 2.0, "height": 1.6, "radius": 1.0 },
-      { "name": "Rim", "x": 13.5, "z": 2.0, "height": 2.7, "radius": 1.0 }
-    ]
+  "restart_confirm_seconds": {
+    "value": 2,
+    "min": 0.5,
+    "max": 5,
+    "step": 0.5,
+    "source": "guess",
+    "note": "a full restart needs a second press within this time"
   },
-
-  "restart_confirm_seconds": { "value": 2, "min": 0.5, "max": 5, "step": 0.5, "source": "guess", "note": "a full restart needs a second press within this time" },
-
-  "camera": { "fov": 45, "height": 7, "back": 7.5, "lag": 0.12, "source": "guess", "note": "fixed angle, elevated, follows the ball" }
+  "room": {
+    "barrier_height": 30,
+    "_barrier_note": "invisible wall tops; must exceed the highest ledge + Springer rise + diameter (2.7 + 3.4 + 1.6 = 7.7)",
+    "fall_limit": -3,
+    "_fall_note": "a ball centre below this height respawns at the start"
+  },
+  "level": "drawer",
+  "levels": {
+    "drawer": {
+      "_readme": "The junk drawer, plan page 3, in simple shapes (milestone 3). x runs left to right along the route, z from the back of the drawer (0) toward the camera. Heights are absolute: the shelf is 1.6 above the drawer floor (the divider lip) and the rim 2.7 above the shelf (4.3). Positions and sizes are guesses fitted to the plan's sketch; the heights are the plan's.",
+      "width": 34,
+      "depth": 14,
+      "wall_height": 4.3,
+      "start": {
+        "x": 2.5,
+        "z": 3
+      },
+      "boxes": [
+        {
+          "name": "Pencil tray wall",
+          "look": "pencil",
+          "x": 3,
+          "z": 7,
+          "w": 6,
+          "d": 0.4,
+          "h": 1.4,
+          "y0": 0,
+          "note": "tray top; the gap at x 0-3 is the way in"
+        },
+        {
+          "name": "Pencil bend",
+          "look": "pencil",
+          "x": 6,
+          "z": 7.4,
+          "w": 0.4,
+          "d": 4.2,
+          "h": 1.4,
+          "y0": 0,
+          "note": "the bend; 2.4 clear below it"
+        },
+        {
+          "name": "Clip left",
+          "look": "clip",
+          "x": 4,
+          "z": 0,
+          "w": 0.3,
+          "d": 2.8,
+          "h": 1.4,
+          "y0": 0
+        },
+        {
+          "name": "Clip right",
+          "look": "clip",
+          "x": 8.5,
+          "z": 0,
+          "w": 0.3,
+          "d": 2.8,
+          "h": 1.4,
+          "y0": 0
+        },
+        {
+          "name": "Clip front left",
+          "look": "clip",
+          "x": 4,
+          "z": 2.8,
+          "w": 1.25,
+          "d": 0.3,
+          "h": 1.4,
+          "y0": 0
+        },
+        {
+          "name": "Clip front right",
+          "look": "clip",
+          "x": 7.25,
+          "z": 2.8,
+          "w": 1.55,
+          "d": 0.3,
+          "h": 1.4,
+          "y0": 0,
+          "note": "leaves a 2.0 opening, wider than the biggest ball (1.6)"
+        },
+        {
+          "name": "Eraser shelf",
+          "look": "shelf",
+          "x": 12,
+          "z": 0,
+          "w": 10,
+          "d": 14,
+          "h": 1.6,
+          "y0": 0,
+          "source": "plan: divider +1.6",
+          "label": "1.6"
+        },
+        {
+          "name": "Eraser 1",
+          "look": "eraser",
+          "x": 13.8,
+          "z": 3,
+          "w": 1.2,
+          "d": 2.0,
+          "h": 0.3,
+          "y0": 1.6
+        },
+        {
+          "name": "Eraser 2",
+          "look": "eraser",
+          "x": 15.1,
+          "z": 9,
+          "w": 1.2,
+          "d": 2.0,
+          "h": 0.3,
+          "y0": 1.6
+        },
+        {
+          "name": "Eraser 3",
+          "look": "eraser",
+          "x": 16.4,
+          "z": 3,
+          "w": 1.2,
+          "d": 2.0,
+          "h": 0.3,
+          "y0": 1.6
+        },
+        {
+          "name": "Eraser 4",
+          "look": "eraser",
+          "x": 17.7,
+          "z": 9,
+          "w": 1.2,
+          "d": 2.0,
+          "h": 0.3,
+          "y0": 1.6
+        },
+        {
+          "name": "Eraser 5",
+          "look": "eraser",
+          "x": 19.0,
+          "z": 3,
+          "w": 1.2,
+          "d": 2.0,
+          "h": 0.3,
+          "y0": 1.6,
+          "note": "erasers stay 0.3 high and 1.8 short of the rim, so a Hopper on one can't catch the rim edge"
+        },
+        {
+          "name": "Drawer rim",
+          "look": "rim",
+          "x": 22,
+          "z": 0,
+          "w": 3,
+          "d": 14,
+          "h": 4.3,
+          "y0": 0,
+          "source": "plan: rim +2.7 above the shelf",
+          "label": "+2.7"
+        },
+        {
+          "name": "Desktop",
+          "look": "desk",
+          "x": 25,
+          "z": 0,
+          "w": 9,
+          "d": 14,
+          "h": 4.3,
+          "y0": 0
+        }
+      ],
+      "decor": [
+        {
+          "name": "Ruler",
+          "look": "ruler",
+          "x": 22.6,
+          "z": 6,
+          "w": 7,
+          "d": 1.6,
+          "y": 4.3,
+          "h": 0.06
+        }
+      ],
+      "pickups": [
+        {
+          "x": 2.0,
+          "z": 5.6,
+          "height": 0,
+          "note": "1: in the rolling path"
+        },
+        {
+          "x": 3.6,
+          "z": 12.8,
+          "height": 0,
+          "note": "2: round the bend"
+        },
+        {
+          "x": 8.2,
+          "z": 12.8,
+          "height": 0,
+          "note": "3: round the bend"
+        },
+        {
+          "x": 10.5,
+          "z": 8.6,
+          "height": 0,
+          "note": "4: at the return to the divider"
+        },
+        {
+          "x": 14.4,
+          "z": 4.0,
+          "height": 1.9
+        },
+        {
+          "x": 15.7,
+          "z": 10.0,
+          "height": 1.9
+        },
+        {
+          "x": 17.0,
+          "z": 4.0,
+          "height": 1.9
+        },
+        {
+          "x": 18.3,
+          "z": 10.0,
+          "height": 1.9
+        },
+        {
+          "x": 19.6,
+          "z": 4.0,
+          "height": 1.9
+        },
+        {
+          "x": 5.4,
+          "z": 1.2,
+          "height": 0,
+          "note": "clip pocket, bonus"
+        },
+        {
+          "x": 6.25,
+          "z": 1.4,
+          "height": 0
+        },
+        {
+          "x": 7.6,
+          "z": 1.2,
+          "height": 0
+        }
+      ],
+      "safe_pads": [
+        {
+          "name": "Start",
+          "x": 2.5,
+          "z": 3,
+          "height": 0,
+          "radius": 1.0
+        },
+        {
+          "name": "Above the lip",
+          "x": 13.2,
+          "z": 7,
+          "height": 1.6,
+          "radius": 1.0
+        },
+        {
+          "name": "Rim",
+          "x": 23.5,
+          "z": 7,
+          "height": 4.3,
+          "radius": 1.0
+        }
+      ],
+      "clear_zone": {
+        "x0": 26.5,
+        "x1": 34,
+        "z0": 0,
+        "z1": 14,
+        "min_y": 4.2,
+        "note": "rolling onto the desktop clears the level"
+      },
+      "camera": {
+        "height": 8.5,
+        "back": 9.5,
+        "lead_x": 2.5
+      },
+      "title": "Get out of the drawer."
+    },
+    "test": {
+      "_readme": "The movement test room from milestones 1-2. Open with ?level=test.",
+      "width": 16,
+      "depth": 12,
+      "wall_height": 4,
+      "start": {
+        "x": 8,
+        "z": 9.5
+      },
+      "boxes": [
+        {
+          "name": "Lip",
+          "look": "ledge",
+          "x": 0,
+          "z": 0,
+          "w": 5,
+          "d": 4,
+          "h": 1.6,
+          "source": "plan (divider lip)"
+        },
+        {
+          "name": "Rim",
+          "look": "ledge",
+          "x": 11,
+          "z": 0,
+          "w": 5,
+          "d": 4,
+          "h": 2.7,
+          "source": "plan (drawer rim)"
+        }
+      ],
+      "pickups": [
+        {
+          "x": 6.5,
+          "z": 8.2,
+          "height": 0
+        },
+        {
+          "x": 4.5,
+          "z": 8.8,
+          "height": 0
+        },
+        {
+          "x": 2.8,
+          "z": 7.0,
+          "height": 0
+        },
+        {
+          "x": 4.8,
+          "z": 5.6,
+          "height": 0
+        },
+        {
+          "x": 1.0,
+          "z": 1.2,
+          "height": 1.6
+        },
+        {
+          "x": 2.0,
+          "z": 2.9,
+          "height": 1.6
+        },
+        {
+          "x": 3.0,
+          "z": 1.2,
+          "height": 1.6
+        },
+        {
+          "x": 4.0,
+          "z": 2.9,
+          "height": 1.6
+        },
+        {
+          "x": 4.3,
+          "z": 0.9,
+          "height": 1.6
+        },
+        {
+          "x": 11.0,
+          "z": 8.0,
+          "height": 0
+        },
+        {
+          "x": 13.0,
+          "z": 6.8,
+          "height": 0
+        },
+        {
+          "x": 14.6,
+          "z": 9.6,
+          "height": 0
+        }
+      ],
+      "safe_pads": [
+        {
+          "name": "Start",
+          "x": 8,
+          "z": 9.5,
+          "height": 0,
+          "radius": 1.0
+        },
+        {
+          "name": "Lip",
+          "x": 2.5,
+          "z": 2.0,
+          "height": 1.6,
+          "radius": 1.0
+        },
+        {
+          "name": "Rim",
+          "x": 13.5,
+          "z": 2.0,
+          "height": 2.7,
+          "radius": 1.0
+        }
+      ],
+      "camera": {
+        "height": 7,
+        "back": 7.5,
+        "lead_x": 0
+      },
+      "title": "Movement test room"
+    }
+  },
+  "camera": {
+    "fov": 45,
+    "lag": 0.12,
+    "source": "guess",
+    "note": "fixed angle, elevated, follows the ball"
+  }
 }

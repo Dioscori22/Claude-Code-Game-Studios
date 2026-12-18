@@ -13,9 +13,9 @@ import { audioContext, clock, install, manual, params, seedFrom } from './hook';
 import { installTouch } from './touch';
 
 // ---- Values: data/config.json holds every tuning value ----------------------------------
-const tuning = loadTuning(config as ConfigJson);
+const tuning = loadTuning(config as ConfigJson, params.get('level')); // ?level=test: the movement room
 const boxes = buildRoom(tuning);
-const CAM = config.camera;
+const CAM = { ...config.camera, ...tuning.camera };
 const FONT = 'system-ui, sans-serif';
 const TITLE = document.title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const CONTROLS = [
@@ -43,7 +43,9 @@ sun.position.set(tuning.room.width * 0.3, 14, tuning.room.depth + 4);
 sun.target.position.set(tuning.room.width / 2, 0, tuning.room.depth / 2);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
+const SPAN = Math.max(tuning.room.width, tuning.room.depth) / 2 + 4;
+Object.assign(sun.shadow.camera, { left: -SPAN, right: SPAN, top: SPAN, bottom: -SPAN, near: 1, far: 80 });
+sun.shadow.mapSize.set(2048, 2048);
 view.add(sun, sun.target);
 
 /** A canvas texture with the height written on it, for a ledge's front face. */
@@ -57,36 +59,65 @@ function label(text: string): THREE.Texture {
   return tex;
 }
 
-// The room: floor with a one-unit grid, walls, ledges with their heights on the front.
-const MAT = {
-  floor: new THREE.MeshStandardMaterial({ color: '#c49a6c', roughness: 0.9 }),
-  wall: new THREE.MeshStandardMaterial({ color: '#8c6d52', roughness: 0.9 }),
-  ledge: new THREE.MeshStandardMaterial({ color: '#7f93a8', roughness: 0.7 }),
+// The room: floor with a one-unit grid, walls, and each level box drawn by its look. Simple
+// shapes for now (milestone 3); recognisable desk objects come in milestone 4.
+const LOOK: Record<string, string> = {
+  floor: '#c49a6c', wall: '#8c6d52', ledge: '#7f93a8', pencil: '#f2c230', clip: '#b7c0c9',
+  shelf: '#b88a5c', eraser: '#f08fa6', rim: '#6e4c33', desk: '#d9c4a0', ruler: '#f3efe2',
+};
+const mats = new Map<string, THREE.MeshStandardMaterial>();
+const mat = (look: string): THREE.MeshStandardMaterial => {
+  if (!mats.has(look)) mats.set(look, new THREE.MeshStandardMaterial({ color: LOOK[look] ?? LOOK.ledge, roughness: look === 'clip' ? 0.35 : 0.8, metalness: look === 'clip' ? 0.6 : 0 }));
+  return mats.get(look)!;
 };
 for (const b of boxes) {
   if (b.kind === 'barrier') continue; // invisible: physics only
   const size = [0, 1, 2].map(i => b.max[i] - b.min[i]);
   const isFloor = b.name === 'floor';
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]),
-    isFloor ? MAT.floor : b.kind === 'wall' ? MAT.wall : MAT.ledge);
+    mat(isFloor ? 'floor' : b.kind === 'wall' ? 'wall' : b.look ?? 'ledge'));
   mesh.position.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
   mesh.receiveShadow = true;
   mesh.castShadow = b.kind !== 'wall' && !isFloor;
   mesh.visible = b.name !== 'wall-front'; // the camera looks over it; it still collides
   view.add(mesh);
   if (b.kind === 'ground' && !isFloor) {
-    const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8),
-      new THREE.MeshBasicMaterial({ map: label(`${b.max[1]}`), transparent: true }));
-    tag.position.set((b.min[0] + b.max[0]) / 2, b.max[1] / 2, b.max[2] + 0.01);
-    view.add(tag);
+    const text = b.label ?? (b.look === 'ledge' ? `${b.max[1]}` : '');
+    if (text) {
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8),
+        new THREE.MeshBasicMaterial({ map: label(text), transparent: true }));
+      tag.position.set(b.look === 'ledge' ? (b.min[0] + b.max[0]) / 2 : b.min[0] + 1.2, (b.min[1] + b.max[1]) / 2, b.max[2] + 0.01);
+      view.add(tag);
+    }
     const edge = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: '#dfe8f0' }));
     edge.position.copy(mesh.position);
     view.add(edge);
   }
 }
-const grid = new THREE.GridHelper(Math.max(tuning.room.width, tuning.room.depth), Math.max(tuning.room.width, tuning.room.depth), '#9c7a55', '#a98763');
-grid.position.set(Math.max(tuning.room.width, tuning.room.depth) / 2, 0.002, Math.max(tuning.room.width, tuning.room.depth) / 2);
+const GRID = Math.max(tuning.room.width, tuning.room.depth);
+const grid = new THREE.GridHelper(GRID, GRID, '#9c7a55', '#a98763');
+grid.position.set(GRID / 2, 0.002, GRID / 2);
 view.add(grid);
+
+// Decor: drawn only, no collision. The ruler gets tick marks.
+function rulerTexture(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = LOOK.ruler; g.fillRect(0, 0, 1024, 128);
+  g.strokeStyle = '#333'; g.lineWidth = 3;
+  for (let i = 0; i <= 64; i++) { const x = 8 + i * 15.75; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, i % 8 === 0 ? 56 : i % 4 === 0 ? 38 : 22); g.stroke(); }
+  g.fillStyle = '#333'; g.font = `bold 34px ${FONT}`;
+  for (let i = 0; i <= 8; i++) g.fillText(`${i}`, 14 + i * 126, 96);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+for (const d of tuning.room.decor) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(d.w, d.h, d.d),
+    d.look === 'ruler' ? new THREE.MeshStandardMaterial({ map: rulerTexture(), roughness: 0.6 }) : mat(d.look));
+  m.position.set(d.x + d.w / 2, d.y + d.h / 2, d.z + d.d / 2);
+  m.receiveShadow = true;
+  view.add(m);
+}
 
 /** The ball's look: bands as great circles in random directions, from the game's seed. */
 function bandTexture(rng: () => number): THREE.Texture {
@@ -258,7 +289,7 @@ function reset(): void {
   snapCamera();
 }
 function camTarget(): [THREE.Vector3, THREE.Vector3] {
-  const aim = new THREE.Vector3(state.pos[0], Math.min(state.pos[1], 2), state.pos[2] - 1);
+  const aim = new THREE.Vector3(state.pos[0] + CAM.leadX, state.pos[1] * 0.8, state.pos[2] - 1);
   return [aim.clone().add(new THREE.Vector3(0, CAM.height, CAM.back)), aim];
 }
 function snapCamera(): void { const [p, a] = camTarget(); camPos.copy(p); camAim.copy(a); }
@@ -307,7 +338,7 @@ function render(): void {
 /** The HUD's next goal: how many bands until the next size. */
 function nextTarget(): string {
   const next = tuning.stages[state.stage + 1];
-  if (!next) return state.pad === tuning.pads.length - 1 ? 'You reached the rim!' : 'Full size: reach the rim';
+  if (!next) return tuning.clear ? 'Full size: jump to the rim' : 'Full size';
   const need = next.minBands - state.bands;
   return `${need} more for ${next.name}`;
 }
@@ -337,7 +368,7 @@ const scenes: Record<string, Scene> = {
     draw() {
       say(`<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;background:#0006;padding:0 16px;text-align:center">
         <div style="font-size:min(48px,11vw);font-weight:800">${TITLE}</div>
-        <div style="opacity:.8;margin-bottom:.6em">Movement test room</div>
+        <div style="opacity:.85;margin-bottom:.6em;font-size:22px">${tuning.levelTitle}</div>
         ${(touch.visible() ? TOUCH_CONTROLS : CONTROLS).map(c => `<div>${c}</div>`).join('')}
         <div style="margin-top:.8em;font-weight:700">${touch.visible() ? 'Tap to start' : 'Enter to start'}</div></div>`);
       render();
@@ -361,6 +392,7 @@ const scenes: Record<string, Scene> = {
         if (e.type === 'respawn') { tone(330, 0.25, 'sine', 0.25, 0.5); snapCamera(); }
         if (e.type === 'pickup') { addWrap(e.index); pluck(e.bands); }
         if (e.type === 'grow') { growPop = GROW_POP; banner = `${tuning.stages[e.stage].name}!`; bannerTime = BANNER_SECONDS; chord(e.stage); }
+        if (e.type === 'clear') { scene = 'clear'; for (const k of [0, 4, 7, 12, 16]) tone(392 * 2 ** (k / 12), 1.2, 'triangle', 0.15); }
         if (e.type === 'land' && e.speed > 3) { tone(90, 0.12, 'sine', Math.min(0.4, e.speed / 30)); landSquash = 0.12; }
       }
       landSquash = Math.max(0, landSquash - dt);
@@ -371,6 +403,22 @@ const scenes: Record<string, Scene> = {
       camPos.lerp(p, f); camAim.lerp(a, f);
     },
     draw() { say(hud()); render(); },
+  },
+  clear: {
+    update(dt) {
+      if (pressed('Enter') || pressed('Space')) { restart(state, tuning); clearWraps(); visR = radius(state, tuning); snapCamera(); tone(440, 0.1); scene = 'play'; }
+      const [p, a] = camTarget();
+      const f = 1 - Math.exp(-dt / CAM.lag);
+      camPos.lerp(p, f); camAim.lerp(a, f);
+    },
+    draw() {
+      const secs = Math.round(state.runTime), mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
+      say(`<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4em;background:#0007;padding:0 16px;text-align:center">
+        <div style="font-size:min(52px,11vw);font-weight:800;color:#ffd34d">Out of the drawer!</div>
+        <div style="font-size:22px">${mm}:${ss} &middot; ${state.bands} of ${tuning.pickups.length} bands &middot; ${state.resets} ${state.resets === 1 ? 'reset' : 'resets'}</div>
+        <div style="margin-top:.8em;font-weight:700">${touch.visible() ? 'Tap to play again' : 'Enter to play again'}</div></div>`);
+      render();
+    },
   },
   pause: {
     update() { if (pressed('KeyP') || pressed('Escape')) scene = 'play'; },

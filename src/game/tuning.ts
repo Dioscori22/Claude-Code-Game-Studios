@@ -11,17 +11,34 @@ export interface Stage {
   maxRise: number;
 }
 
-/** A ledge: a box standing on the floor. x, z are its back-left corner. */
-export interface Ledge {
+/** A solid block in a level. x, z are its back-left corner; it spans y0..y0+h. */
+export interface LevelBox {
   name: string;
-  height: number;
+  /** How it is drawn: ledge, pencil, clip, shelf, eraser, rim, desk. Physics is the same. */
+  look: string;
   x: number;
   z: number;
   w: number;
   d: number;
+  h: number;
+  y0: number;
+  /** Text on its front face, such as a height. */
+  label?: string;
 }
 
-/** A band to pick up: hovers over the surface at height. */
+/** A drawn-only object (no collision), such as the ruler lying on the rim. */
+export interface Decor {
+  name: string;
+  look: string;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  y: number;
+  h: number;
+}
+
+/** A band to pick up: rests on the surface at height. */
 export interface Pickup {
   x: number;
   z: number;
@@ -35,6 +52,15 @@ export interface SafePad {
   z: number;
   height: number;
   radius: number;
+}
+
+/** Where standing clears the level (the desktop). */
+export interface ClearZone {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  minY: number;
 }
 
 /** Every value the rules read. */
@@ -55,21 +81,36 @@ export interface Tuning {
   wallRestitution: number;
   pickupRadius: number;
   pickupHover: number;
+  restartConfirmSeconds: number;
+  /** The level's name in config.levels, and the line the title screen shows for it. */
+  level: string;
+  levelTitle: string;
   pickups: Pickup[];
   pads: SafePad[];
-  restartConfirmSeconds: number;
+  clear: ClearZone | null;
   room: {
     width: number; depth: number; wallHeight: number;
     /** Invisible walls run up to here, so no jump leaves the room. */
     barrierHeight: number;
-    /** A ball centre below this height respawns at the start. */
+    /** A ball centre below this height respawns at the last safe pad. */
     fallLimit: number;
-    start: { x: number; z: number }; ledges: Ledge[];
+    start: { x: number; z: number };
+    boxes: LevelBox[];
+    decor: Decor[];
   };
+  camera: { height: number; back: number; leadX: number };
 }
 
 type Knob = { value: number };
 type StageJson = { name: string; min_bands: number; max_bands: number; diameter: number; max_rise: number };
+type BoxJson = Omit<LevelBox, 'y0'> & { y0?: number };
+type LevelJson = {
+  width: number; depth: number; wall_height: number; start: { x: number; z: number };
+  boxes: BoxJson[]; decor?: Decor[]; pickups: Pickup[]; safe_pads: SafePad[];
+  clear_zone?: { x0: number; x1: number; z0: number; z1: number; min_y: number };
+  camera: { height: number; back: number; lead_x: number };
+  title: string;
+};
 
 /** The shape of data/config.json that the rules use. */
 export interface ConfigJson {
@@ -77,14 +118,17 @@ export interface ConfigJson {
   jump: Record<'full_charge_seconds' | 'hop_fraction' | 'gravity' | 'coyote_seconds' | 'buffer_seconds', Knob>;
   roll: Record<'max_speed' | 'accel' | 'brake' | 'air_control' | 'charge_move_factor', Knob>;
   bounce: Record<'floor_restitution' | 'min_bounce_speed' | 'wall_restitution', Knob>;
-  pickups: { radius: Knob; hover: Knob; list: Pickup[] };
-  safe_pads: { list: SafePad[] };
+  pickups: { radius: Knob; hover: Knob };
   restart_confirm_seconds: Knob;
-  room: { width: number; depth: number; wall_height: number; barrier_height: number; fall_limit: number; start: { x: number; z: number }; ledges: Ledge[] };
+  room: { barrier_height: number; fall_limit: number };
+  level: string;
+  levels: Record<string, LevelJson>;
 }
 
-/** Reads the config file's snake_case wire format into a Tuning. */
-export function loadTuning(c: ConfigJson): Tuning {
+/** Reads the config file's snake_case wire format into a Tuning, for one level (default: config.level). */
+export function loadTuning(c: ConfigJson, levelName?: string | null): Tuning {
+  const level = levelName && levelName in c.levels ? levelName : c.level;
+  const L = c.levels[level];
   return {
     stages: c.stages.map(s => ({
       name: s.name, minBands: s.min_bands, maxBands: s.max_bands, diameter: s.diameter, maxRise: s.max_rise,
@@ -104,13 +148,21 @@ export function loadTuning(c: ConfigJson): Tuning {
     wallRestitution: c.bounce.wall_restitution.value,
     pickupRadius: c.pickups.radius.value,
     pickupHover: c.pickups.hover.value,
-    pickups: c.pickups.list,
-    pads: c.safe_pads.list,
     restartConfirmSeconds: c.restart_confirm_seconds.value,
+    level,
+    levelTitle: L.title,
+    pickups: L.pickups,
+    pads: L.safe_pads,
+    clear: L.clear_zone
+      ? { x0: L.clear_zone.x0, x1: L.clear_zone.x1, z0: L.clear_zone.z0, z1: L.clear_zone.z1, minY: L.clear_zone.min_y }
+      : null,
     room: {
-      width: c.room.width, depth: c.room.depth, wallHeight: c.room.wall_height,
+      width: L.width, depth: L.depth, wallHeight: L.wall_height,
       barrierHeight: c.room.barrier_height, fallLimit: c.room.fall_limit,
-      start: c.room.start, ledges: c.room.ledges,
+      start: L.start,
+      boxes: L.boxes.map(b => ({ ...b, y0: b.y0 ?? 0 })),
+      decor: L.decor ?? [],
     },
+    camera: { height: L.camera.height, back: L.camera.back, leadX: L.camera.lead_x },
   };
 }

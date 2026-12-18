@@ -1,4 +1,4 @@
-# Band Together: milestones 1 and 2, the test room
+# Band Together: milestones 1 to 3
 
 Source: the Band Together predevelopment plan (working draft 0.1, 18 Dec 2026), page 2
 (movement and the stage table) and page 4 (milestone 1).
@@ -64,6 +64,31 @@ widens its view, but the room's sides get cut off.
 - Checked by tests: each threshold, the count/size/loops agreeing after every pickup, a full
   jump after each threshold reaching the new rise, R keeping bands, the restart, and growing
   against a wall.
+
+## Milestone 3: the junk drawer (the default level)
+
+The test room is still there at `?level=test`. The drawer follows plan page 3, built from
+simple shapes. The heights are the plan's. The positions and sizes are guesses fitted to its
+route sketch.
+
+- **Start**, top left, beside the open lane that runs straight to the **divider** (the shelf's
+  1.6 face). A new player can roll there first and find they can't climb it.
+- **Pencil tray** (yellow walls 1.4 high, so a Scrapper can't hop them): loop 1 is in the
+  rolling path, loops 2 and 3 are round the bend, and loop 4 is at the return to the divider.
+  Every gap is 2.0 or wider, so the biggest ball (1.6) fits.
+- **Clip pocket**, the bonus: 3 loops behind a 2.0 opening, open at every size.
+- **Eraser shelf** at 1.6: a safe pad above the lip, then 5 loops on a zigzag of erasers. The
+  erasers are only 0.3 high and stop 1.8 short of the rim, because a Hopper on a taller or
+  closer eraser could catch the rim's edge.
+- **Rim** at 4.3 (2.7 above the shelf), with the ruler lying across it. A Springer's full jump
+  clears it with 0.7 to spare. Rolling onto the **desktop** shows the clear screen with time,
+  bands and resets, and offers to play again.
+- Falls: off the shelf lands on the drawer floor, and a Hopper can jump back up. Off the rim
+  lands on the shelf, and a Springer can jump back up. The plan's return ramp isn't needed
+  here, because every drop lands somewhere you can climb out of.
+- Checked by `tests/unit/drawer.test.ts`: the layout counts, both ledge gates, walking the
+  tray route as a Scrapper and as the biggest ball, hopping onto all 5 erasers, the clip pocket
+  at every size, both falls, and the leap onto the desktop clearing the level.
 
 ## Tuning
 

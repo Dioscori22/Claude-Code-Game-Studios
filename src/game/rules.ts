@@ -52,6 +52,12 @@ export interface State {
   taken: boolean[];
   /** Index into tuning.pads of the last safe pad the ball stood on. */
   pad: number;
+  /** True once the ball stands in the level's clear zone (the desktop). */
+  cleared: boolean;
+  /** Seconds the run took, frozen at the clear. */
+  runTime: number;
+  /** R presses and falls out of the world this run (the plan's playtest log asks for them). */
+  resets: number;
   /** Ball centre. */
   pos: [number, number, number];
   vel: [number, number, number];
@@ -86,6 +92,7 @@ export interface State {
   events: Array<
     | { type: 'jump'; charge: number } | { type: 'land'; speed: number } | { type: 'apex'; rise: number }
     | { type: 'respawn' } | { type: 'pickup'; index: number; bands: number } | { type: 'grow'; stage: number }
+    | { type: 'clear' }
   >;
 }
 
@@ -139,6 +146,7 @@ export function newState(t: Tuning, stage = 0): State {
   const r = t.stages[stage].diameter / 2;
   return {
     t: 0, stage, bands: t.stages[stage].minBands, taken: t.pickups.map(() => false), pad: 0,
+    cleared: false, runTime: 0, resets: 0,
     pos: [t.room.start.x, r, t.room.start.z], vel: [0, 0, 0],
     grounded: true, airTime: 0,
     jump: 'idle', chargeTime: 0, buffered: 0, bufferedCharge: 0,
@@ -153,6 +161,7 @@ export function recover(s: State, t: Tuning): void {
   const pad = t.pads[s.pad] ?? t.pads[0];
   const keep = {
     stage: s.stage, bands: s.bands, taken: s.taken, pad: s.pad,
+    cleared: s.cleared, runTime: s.runTime, resets: s.resets + 1,
     tapMode: s.tapMode, lastRise: s.lastRise, lastCharge: s.lastCharge, jumps: s.jumps, t: s.t,
   };
   Object.assign(s, newState(t, keep.stage), keep);
@@ -302,6 +311,15 @@ export function update(s: State, input: Input, t: Tuning, boxes: Box[], dt: numb
     t.pads.forEach((p, i) => {
       if (Math.abs(bottom - p.height) < 0.05 && Math.hypot(s.pos[0] - p.x, s.pos[2] - p.z) <= p.radius) s.pad = i;
     });
+  }
+
+  // ---- The clear zone: standing on the desktop ends the run ---------------------------
+  const z = t.clear;
+  if (z && !s.cleared && s.grounded && s.pos[1] - radius(s, t) >= z.minY
+      && s.pos[0] >= z.x0 && s.pos[0] <= z.x1 && s.pos[2] >= z.z0 && s.pos[2] <= z.z1) {
+    s.cleared = true;
+    s.runTime = s.t;
+    s.events.push({ type: 'clear' });
   }
 
   // ---- Rise readout: floor to the ball's bottom at the apex --------------------------
