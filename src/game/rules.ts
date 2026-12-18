@@ -72,7 +72,7 @@ export interface State {
   /** Jumps since the start. */
   jumps: number;
   /** Events of this step, for sound and squash: emptied at the start of each step. */
-  events: Array<{ type: 'jump'; charge: number } | { type: 'land'; speed: number } | { type: 'apex'; rise: number }>;
+  events: Array<{ type: 'jump'; charge: number } | { type: 'land'; speed: number } | { type: 'apex'; rise: number } | { type: 'respawn' }>;
 }
 
 /** Which way the player is pushing (camera-relative: x right, z toward the camera) and Space. */
@@ -233,6 +233,13 @@ export function update(s: State, input: Input, t: Tuning, boxes: Box[], dt: numb
     if (s.buffered > 0 && s.jump === 'idle') { const c = s.bufferedCharge; s.buffered = 0; fire(s, t, c); }
   } else {
     s.airTime += dt;
+  }
+
+  // ---- Fell out of the world: back to the start, size kept --------------------------
+  if (s.pos[1] < t.room.fallLimit) {
+    resetBall(s, t);
+    s.events = [{ type: 'respawn' }];
+    return;
   }
 
   // ---- Rise readout: floor to the ball's bottom at the apex --------------------------

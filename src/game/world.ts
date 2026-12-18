@@ -7,8 +7,8 @@ export interface Box {
   name: string;
   min: [number, number, number];
   max: [number, number, number];
-  /** Floor and ledges are 'ground'; walls are 'wall' (drawn differently, same physics). */
-  kind: 'ground' | 'wall';
+  /** Floor and ledges are 'ground'; walls are 'wall'; 'barrier' is an invisible wall top (same physics, not drawn). */
+  kind: 'ground' | 'wall' | 'barrier';
 }
 
 const T = 1; // thickness of floor and walls, in units
@@ -23,6 +23,14 @@ export function buildRoom(t: Tuning): Box[] {
     { name: 'wall-left', min: [-T, 0, 0], max: [0, H, D], kind: 'wall' },
     { name: 'wall-right', min: [W, 0, 0], max: [W + T, H, D], kind: 'wall' },
   ];
+  // Invisible wall tops, so even the biggest jump off the highest ledge stays in the room.
+  const B = t.room.barrierHeight;
+  boxes.push(
+    { name: 'barrier-back', min: [-T, H, -T], max: [W + T, B, 0], kind: 'barrier' },
+    { name: 'barrier-front', min: [-T, H, D], max: [W + T, B, D + T], kind: 'barrier' },
+    { name: 'barrier-left', min: [-T, H, 0], max: [0, B, D], kind: 'barrier' },
+    { name: 'barrier-right', min: [W, H, 0], max: [W + T, B, D], kind: 'barrier' },
+  );
   for (const l of t.room.ledges) {
     boxes.push({ name: l.name, min: [l.x, 0, l.z], max: [l.x + l.w, l.height, l.z + l.d], kind: 'ground' });
   }

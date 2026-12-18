@@ -167,3 +167,28 @@ describe('stages and the shadow', () => {
     expect(surfaceBelow(room, l.x + l.w + 1, l.z + 1, 5)).toBe(0);
   });
 });
+
+describe('staying in the room', () => {
+  it.each([[0, -1], [1, 0], [1, -1]])('a Springer full jump off the rim toward (%d, %d) stays inside the walls', (x, z) => {
+    const l = tuning.room.ledges[1];
+    const s = newState(tuning, 2);
+    const r = radius(s, tuning);
+    s.pos = [l.x + l.w / 2, l.height + r, l.z + l.d / 2];
+    update(s, { x, z, jumpDown: true, jumpPressed: true }, tuning, room, STEP);
+    run(s, { x, z, jumpDown: true }, FULL_STEPS);
+    run(s, { x, z, jumpDown: false, jumpPressed: false }, 240);
+    expect(s.pos[0]).toBeLessThanOrEqual(tuning.room.width - r + 1e-6);
+    expect(s.pos[2]).toBeGreaterThanOrEqual(r - 1e-6);
+    expect(s.pos[1]).toBeGreaterThan(0);
+  });
+
+  it('a ball that somehow falls out of the world comes back to the start', () => {
+    const s = newState(tuning, 1);
+    s.pos = [-5, 2, -5];
+    run(s, NONE, 240);
+    expect(s.pos[0]).toBeCloseTo(tuning.room.start.x, 6);
+    expect(s.pos[2]).toBeCloseTo(tuning.room.start.z, 6);
+    expect(s.stage).toBe(1);
+  });
+});
+

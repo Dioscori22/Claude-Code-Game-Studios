@@ -62,6 +62,7 @@ const MAT = {
   ledge: new THREE.MeshStandardMaterial({ color: '#7f93a8', roughness: 0.7 }),
 };
 for (const b of boxes) {
+  if (b.kind === 'barrier') continue; // invisible: physics only
   const size = [0, 1, 2].map(i => b.max[i] - b.min[i]);
   const isFloor = b.name === 'floor';
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]),
@@ -281,6 +282,7 @@ const scenes: Record<string, Scene> = {
       update(state, { x, z, jumpDown: held('Space'), jumpPressed: pressed('Space') }, tuning, boxes, dt);
       for (const e of state.events) {
         if (e.type === 'jump') tone(220 + 330 * e.charge, 0.18, 'triangle', 0.25, 1.8);
+        if (e.type === 'respawn') { tone(330, 0.25, 'sine', 0.25, 0.5); snapCamera(); }
         if (e.type === 'land' && e.speed > 3) { tone(90, 0.12, 'sine', Math.min(0.4, e.speed / 30)); landSquash = 0.12; }
       }
       landSquash = Math.max(0, landSquash - dt);

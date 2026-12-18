@@ -33,6 +33,8 @@
 
   "room": {
     "width": 16, "depth": 12, "wall_height": 4, "source": "guess",
+    "barrier_height": 30, "_barrier_note": "invisible wall tops; must exceed the highest ledge + Springer rise + diameter (2.7 + 3.4 + 1.6 = 7.7)",
+    "fall_limit": -3, "_fall_note": "a ball centre below this height respawns at the start",
     "start": { "x": 8, "z": 9.5 },
     "ledges": [
       { "name": "Lip", "height": 1.6, "x": 0, "z": 0, "w": 5, "d": 4, "source": "plan (divider lip)" },

@@ -37,7 +37,14 @@ export interface Tuning {
   floorRestitution: number;
   minBounceSpeed: number;
   wallRestitution: number;
-  room: { width: number; depth: number; wallHeight: number; start: { x: number; z: number }; ledges: Ledge[] };
+  room: {
+    width: number; depth: number; wallHeight: number;
+    /** Invisible walls run up to here, so no jump leaves the room. */
+    barrierHeight: number;
+    /** A ball centre below this height respawns at the start. */
+    fallLimit: number;
+    start: { x: number; z: number }; ledges: Ledge[];
+  };
 }
 
 type Knob = { value: number };
@@ -49,7 +56,7 @@ export interface ConfigJson {
   jump: Record<'full_charge_seconds' | 'hop_fraction' | 'gravity' | 'coyote_seconds' | 'buffer_seconds', Knob>;
   roll: Record<'max_speed' | 'accel' | 'brake' | 'air_control' | 'charge_move_factor', Knob>;
   bounce: Record<'floor_restitution' | 'min_bounce_speed' | 'wall_restitution', Knob>;
-  room: { width: number; depth: number; wall_height: number; start: { x: number; z: number }; ledges: Ledge[] };
+  room: { width: number; depth: number; wall_height: number; barrier_height: number; fall_limit: number; start: { x: number; z: number }; ledges: Ledge[] };
 }
 
 /** Reads the config file's snake_case wire format into a Tuning. */
@@ -73,6 +80,7 @@ export function loadTuning(c: ConfigJson): Tuning {
     wallRestitution: c.bounce.wall_restitution.value,
     room: {
       width: c.room.width, depth: c.room.depth, wallHeight: c.room.wall_height,
+      barrierHeight: c.room.barrier_height, fallLimit: c.room.fall_limit,
       start: c.room.start, ledges: c.room.ledges,
     },
   };
