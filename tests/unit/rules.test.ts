@@ -3,7 +3,7 @@
 // heights and the ball settles after landing; and the stage table on page 2.
 import { describe, expect, it } from 'vitest';
 import config from '../../data/config.json';
-import { STEP, makeRng, newState, update, setStage, radius, type Input, type State } from '../../src/game/rules';
+import { STEP, makeRng, newState, update, setStage, radius, recover, restart, stageForBands, type Input, type State } from '../../src/game/rules';
 import { loadTuning, type ConfigJson } from '../../src/game/tuning';
 import { buildRoom, surfaceBelow } from '../../src/game/world';
 
@@ -189,6 +189,102 @@ describe('staying in the room', () => {
     expect(s.pos[0]).toBeCloseTo(tuning.room.start.x, 6);
     expect(s.pos[2]).toBeCloseTo(tuning.room.start.z, 6);
     expect(s.stage).toBe(1);
+  });
+});
+
+describe('growth', () => {
+  /** Puts the ball on a pickup's spot and runs one step, as if it rolled into it. */
+  function touch(s: State, i: number): void {
+    const p = tuning.pickups[i];
+    s.pos = [p.x, p.height + radius(s, tuning), p.z];
+    s.vel = [0, 0, 0];
+    update(s, NONE, tuning, room, STEP);
+  }
+  const agree = (s: State) => {
+    expect(s.taken.filter(Boolean).length).toBe(s.bands);
+    expect(s.stage).toBe(stageForBands(s.bands, tuning));
+    expect(radius(s, tuning)).toBe(tuning.stages[s.stage].diameter / 2);
+  };
+
+  it('the room holds 12 loops, enough to reach the last stage', () => {
+    expect(tuning.pickups).toHaveLength(12);
+    expect(stageForBands(tuning.pickups.length, tuning)).toBe(tuning.stages.length - 1);
+  });
+
+  it('the band count picks the stage at the plan thresholds and only there', () => {
+    expect([0, 3, 4, 8, 9, 12].map(n => stageForBands(n, tuning))).toEqual([0, 0, 1, 1, 2, 2]);
+  });
+
+  it('each loop counts once, and the ball grows at 4 and at 9 bands', () => {
+    const s = newState(tuning);
+    const sizes: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      touch(s, i);
+      touch(s, i); // touching a taken spot again adds nothing
+      sizes.push(radius(s, tuning) * 2);
+      agree(s);
+    }
+    expect(s.bands).toBe(12);
+    expect(sizes).toEqual([1, 1, 1, 1.3, 1.3, 1.3, 1.3, 1.3, 1.6, 1.6, 1.6, 1.6]);
+  });
+
+  it('a grow event fires exactly at each threshold', () => {
+    const s = newState(tuning);
+    const grows: number[] = [];
+    for (let i = 0; i < 12; i++) { touch(s, i); for (const e of s.events) if (e.type === 'grow') grows.push(s.bands); }
+    expect(grows).toEqual([4, 9]);
+  });
+
+  it('a full jump after each threshold reaches the new stage rise', () => {
+    const s = newState(tuning);
+    for (const [upTo, rise] of [[4, 2.1], [9, 3.4]] as const) {
+      while (s.bands < upTo) touch(s, s.taken.indexOf(false));
+      recover(s, tuning);
+      run(s, NONE, 5);
+      expect(jump(s, FULL_STEPS)).toBeCloseTo(rise, 2);
+      settle(s);
+      agree(s);
+    }
+  });
+});
+
+describe('protecting the run', () => {
+  it('R returns to the last safe pad stood on, with bands kept and taken loops still gone', () => {
+    const s = newState(tuning, 1);
+    const lip = tuning.pads[1];
+    s.pos = [lip.x, lip.height + radius(s, tuning), lip.z];
+    run(s, NONE, 5);
+    expect(s.pad).toBe(1);
+    s.taken[0] = true; s.bands = 5;
+    s.pos = [8, 5, 8]; // fell off somewhere
+    recover(s, tuning);
+    expect(s.pos[0]).toBe(lip.x);
+    expect(s.pos[2]).toBe(lip.z);
+    expect(s.pos[1]).toBeCloseTo(lip.height + radius(s, tuning), 6);
+    expect(s.bands).toBe(5);
+    expect(s.taken[0]).toBe(true);
+  });
+
+  it('the full restart restores all 12 loops and the smallest size', () => {
+    const s = newState(tuning, 2);
+    s.taken = s.taken.map(() => true); s.bands = 12; s.pad = 2;
+    restart(s, tuning);
+    expect(s.taken.every(t => !t)).toBe(true);
+    expect([s.bands, s.stage, s.pad]).toEqual([0, 0, 0]);
+  });
+
+  it('growing beside a wall never leaves the ball stuck in it', () => {
+    const r0 = tuning.stages[0].diameter / 2;
+    // A room copy whose only loop sits right against the left wall.
+    const t = { ...tuning, pickups: [{ x: r0, z: 6, height: 0 }] };
+    const s = newState(t);
+    s.pos = [r0, r0, 6];
+    s.bands = 8;
+    update(s, NONE, t, room, STEP);
+    for (let i = 0; i < 60; i++) update(s, NONE, t, room, STEP);
+    expect(s.stage).toBe(2);
+    expect(s.pos[0]).toBeGreaterThanOrEqual(radius(s, t) - 1e-6);
+    expect(s.grounded).toBe(true);
   });
 });
 

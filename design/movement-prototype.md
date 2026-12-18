@@ -1,4 +1,4 @@
-# Band Together: milestone 1, movement test room
+# Band Together: milestones 1 and 2, the test room
 
 Source: the Band Together predevelopment plan (working draft 0.1, 18 Dec 2026), page 2
 (movement and the stage table) and page 4 (milestone 1).
@@ -26,12 +26,12 @@ npm test          # unit tests, then the browser tests on the single-file build
 ```
 
 Controls: WASD or arrows roll; hold Space to squash and let go to jump (tap = hop, 0.6 s =
-full); T switches tap-to-charge; 1 / 2 / 3 swap between the three sizes (a stand-in until
-pickups exist in milestone 2); R goes back to the start; P pauses; M mutes.
+full); T switches tap-to-charge; R goes back to the last safe pad (bands kept); N twice in 2 s
+restarts the room with all 12 loops; P pauses; M mutes.
 
 On a phone or tablet (shown on the first touch): drag anywhere on the left side for a
 floating joystick, and hold the yellow JUMP button to charge (same tap/hold timing). The round
-buttons along the top are 1 / 2 / 3, R and pause. Sideways works best: upright, the camera
+buttons along the top are R, restart (tap twice) and pause. Sideways works best: upright, the camera
 widens its view, but the room's sides get cut off.
 
 ## What is in it
@@ -47,6 +47,22 @@ widens its view, but the room's sides get cut off.
   bounces that die fast (impacts under 2.5 u/s stop dead).
 - A readout of the last jump's measured rise and charge, for the milestone gate.
 - Placeholder sound blips (jump and land).
+
+## Milestone 2: growth
+
+- 12 loops in the test room (a guessed layout; milestone 3 moves them into the drawer): 4 on
+  the floor leading to the lip, 5 on top of the lip, and 3 as a floor detour standing in for
+  the bonus pocket. Each one is a separate pickup and counts once.
+- The ball grows only at 4 bands (Hopper: size 1.3, rise 2.1) and 9 bands (Springer: size 1.6,
+  rise 3.4). Each pickup winds a visible band onto the ball and plays a soft pluck. A threshold
+  plays a chord, widens the ball with a little pop and shows the new stage name.
+- The HUD shows the count out of 12 and how many more are needed for the next size.
+- Safe pads at the start, on the lip and on the rim. R and a fall out of the world both return
+  to the last pad stood on, with bands kept and taken loops still gone. The full restart
+  restores all 12 loops.
+- Checked by tests: each threshold, the count/size/loops agreeing after every pickup, a full
+  jump after each threshold reaching the new rise, R keeping bands, the restart, and growing
+  against a wall.
 
 ## Tuning
 

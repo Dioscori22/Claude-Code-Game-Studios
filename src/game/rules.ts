@@ -2,7 +2,12 @@
 // browser in it, so Vitest runs it in Node (tests/unit/). Everything on the page is in main.ts.
 //
 // Implements the Band Together predevelopment plan, page 2 ("Roll, compress and release",
-// "Starting values for the test room", "Make each landing readable"), milestone 1 on page 4.
+// "How the ball grows", "Starting values for the test room", "Make each landing readable",
+// "Protect the run"), milestones 1 and 2 on page 4.
+//
+// Growth: each pickup adds one band. Size and jump change only when the count crosses a
+// stage's min_bands (4 and 9), never in between. R returns to the last safe pad with the
+// bands kept and the picked-up loops still gone; a full restart puts all 12 back.
 //
 // Jump states (explicit transitions, read once per step):
 //
@@ -39,8 +44,14 @@ export function makeRng(seed: number): () => number {
 export interface State {
   /** Seconds of play. */
   t: number;
-  /** Index into tuning.stages. */
+  /** Index into tuning.stages; follows bands (see stageForBands). */
   stage: number;
+  /** Bands wound on so far. */
+  bands: number;
+  /** Which of tuning.pickups are picked up (gone until a full restart). */
+  taken: boolean[];
+  /** Index into tuning.pads of the last safe pad the ball stood on. */
+  pad: number;
   /** Ball centre. */
   pos: [number, number, number];
   vel: [number, number, number];
@@ -72,7 +83,10 @@ export interface State {
   /** Jumps since the start. */
   jumps: number;
   /** Events of this step, for sound and squash: emptied at the start of each step. */
-  events: Array<{ type: 'jump'; charge: number } | { type: 'land'; speed: number } | { type: 'apex'; rise: number } | { type: 'respawn' }>;
+  events: Array<
+    | { type: 'jump'; charge: number } | { type: 'land'; speed: number } | { type: 'apex'; rise: number }
+    | { type: 'respawn' } | { type: 'pickup'; index: number; bands: number } | { type: 'grow'; stage: number }
+  >;
 }
 
 /** Which way the player is pushing (camera-relative: x right, z toward the camera) and Space. */
@@ -110,11 +124,21 @@ export function launchSpeed(rise: number, t: Tuning): number {
   return Math.sqrt(2 * t.gravity * rise);
 }
 
-/** A new session's state: the ball resting on the floor at the room's start mark. */
+/** The stage for a band count: the last stage whose minBands the count has reached. */
+export function stageForBands(bands: number, t: Tuning): number {
+  let stage = 0;
+  t.stages.forEach((st, i) => { if (bands >= st.minBands) stage = i; });
+  return stage;
+}
+
+/**
+ * A new run: the ball resting on the start mark with every loop in place. `stage` starts
+ * the ball at a bigger size with that stage's band count (for tests).
+ */
 export function newState(t: Tuning, stage = 0): State {
   const r = t.stages[stage].diameter / 2;
   return {
-    t: 0, stage,
+    t: 0, stage, bands: t.stages[stage].minBands, taken: t.pickups.map(() => false), pad: 0,
     pos: [t.room.start.x, r, t.room.start.z], vel: [0, 0, 0],
     grounded: true, airTime: 0,
     jump: 'idle', chargeTime: 0, buffered: 0, bufferedCharge: 0,
@@ -124,13 +148,24 @@ export function newState(t: Tuning, stage = 0): State {
   };
 }
 
-/** Puts the ball back on the start mark at its current size (R in the prototype). */
-export function resetBall(s: State, t: Tuning): void {
-  const keep = { stage: s.stage, tapMode: s.tapMode, lastRise: s.lastRise, jumps: s.jumps, t: s.t };
+/** R: back to the last safe pad, bands kept, picked-up loops still gone. */
+export function recover(s: State, t: Tuning): void {
+  const pad = t.pads[s.pad] ?? t.pads[0];
+  const keep = {
+    stage: s.stage, bands: s.bands, taken: s.taken, pad: s.pad,
+    tapMode: s.tapMode, lastRise: s.lastRise, lastCharge: s.lastCharge, jumps: s.jumps, t: s.t,
+  };
   Object.assign(s, newState(t, keep.stage), keep);
+  s.pos = [pad.x, pad.height + radius(s, t), pad.z];
 }
 
-/** Switches size stage (a test key in this prototype; pickups do it in milestone 2). */
+/** The full restart: a new run with all loops back, keeping only the tap-to-charge setting. */
+export function restart(s: State, t: Tuning): void {
+  const tapMode = s.tapMode;
+  Object.assign(s, newState(t), { tapMode });
+}
+
+/** Changes size stage. Pickups call it at the thresholds; tests call it directly. */
 export function setStage(s: State, t: Tuning, stage: number): void {
   if (stage === s.stage || stage < 0 || stage >= t.stages.length) return;
   const grow = t.stages[stage].diameter / 2 - radius(s, t);
@@ -235,11 +270,38 @@ export function update(s: State, input: Input, t: Tuning, boxes: Box[], dt: numb
     s.airTime += dt;
   }
 
-  // ---- Fell out of the world: back to the start, size kept --------------------------
+  // ---- Fell out of the world: back to the last safe pad, bands kept -----------------
   if (s.pos[1] < t.room.fallLimit) {
-    resetBall(s, t);
+    recover(s, t);
     s.events = [{ type: 'respawn' }];
     return;
+  }
+
+  // ---- Pickups: touching a loop winds it on; a threshold grows the ball -------------
+  for (let i = 0; i < t.pickups.length; i++) {
+    if (s.taken[i]) continue;
+    const p = t.pickups[i];
+    const dx = s.pos[0] - p.x, dy = s.pos[1] - (p.height + t.pickupHover), dz = s.pos[2] - p.z;
+    const reach = radius(s, t) + t.pickupRadius;
+    if (dx * dx + dy * dy + dz * dz > reach * reach) continue;
+    s.taken[i] = true;
+    s.bands++;
+    s.events.push({ type: 'pickup', index: i, bands: s.bands });
+    const next = stageForBands(s.bands, t);
+    if (next > s.stage) {
+      const keep = { jump: s.jump, chargeTime: s.chargeTime, toggleHeld: s.toggleHeld };
+      setStage(s, t, next);
+      Object.assign(s, keep); // growing mid-squash keeps the squash
+      s.events.push({ type: 'grow', stage: next });
+    }
+  }
+
+  // ---- Safe pads: standing on one makes it the R spot -------------------------------
+  if (s.grounded) {
+    const bottom = s.pos[1] - radius(s, t);
+    t.pads.forEach((p, i) => {
+      if (Math.abs(bottom - p.height) < 0.05 && Math.hypot(s.pos[0] - p.x, s.pos[2] - p.z) <= p.radius) s.pad = i;
+    });
   }
 
   // ---- Rise readout: floor to the ball's bottom at the apex --------------------------

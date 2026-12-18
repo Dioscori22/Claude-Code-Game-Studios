@@ -42,5 +42,30 @@
     ]
   },
 
+  "pickups": {
+    "_readme": "12 loops for the test room (plan p2/p4). 4 on the floor lead to the 1.6 lip, 5 sit on the lip, 3 are a floor detour (the bonus pocket's stand-in). height = the surface they hover over. Layout is a guess; milestone 3 moves them into the drawer.",
+    "radius": { "value": 0.35, "min": 0.1, "max": 1, "step": 0.05, "source": "guess", "note": "pickup reach added to the ball radius" },
+    "hover": { "value": 0.45, "min": 0.1, "max": 1.5, "step": 0.05, "source": "guess", "note": "height of a loop's centre above its surface" },
+    "list": [
+      { "x": 6.5, "z": 8.2, "height": 0 }, { "x": 4.5, "z": 8.8, "height": 0 },
+      { "x": 2.8, "z": 7.0, "height": 0 }, { "x": 4.8, "z": 5.6, "height": 0 },
+      { "x": 1.0, "z": 1.2, "height": 1.6 }, { "x": 2.0, "z": 2.9, "height": 1.6 },
+      { "x": 3.0, "z": 1.2, "height": 1.6 }, { "x": 4.0, "z": 2.9, "height": 1.6 },
+      { "x": 4.3, "z": 0.9, "height": 1.6 },
+      { "x": 11.0, "z": 8.0, "height": 0 }, { "x": 13.0, "z": 6.8, "height": 0 }, { "x": 14.6, "z": 9.6, "height": 0 }
+    ]
+  },
+
+  "safe_pads": {
+    "_readme": "R returns the ball to the last pad it stood on, bands kept (plan p2 'Protect the run'). A fall out of the world does the same.",
+    "list": [
+      { "name": "Start", "x": 8, "z": 9.5, "height": 0, "radius": 1.0 },
+      { "name": "Lip", "x": 2.5, "z": 2.0, "height": 1.6, "radius": 1.0 },
+      { "name": "Rim", "x": 13.5, "z": 2.0, "height": 2.7, "radius": 1.0 }
+    ]
+  },
+
+  "restart_confirm_seconds": { "value": 2, "min": 0.5, "max": 5, "step": 0.5, "source": "guess", "note": "a full restart needs a second press within this time" },
+
   "camera": { "fov": 45, "height": 7, "back": 7.5, "lag": 0.12, "source": "guess", "note": "fixed angle, elevated, follows the ball" }
 }

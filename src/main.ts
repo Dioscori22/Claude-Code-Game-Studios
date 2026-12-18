@@ -1,11 +1,12 @@
 // The page: screen, input, sound, scenes and the loop, drawn with three.js. The rules are in
-// game/rules.ts; what the checks drive is in hook.ts. Band Together milestone 1, the movement
+// game/rules.ts; what the checks drive is in hook.ts. Band Together milestones 1 and 2, the
 // test room (predevelopment plan pages 2 and 4): a plain room, a ball, two ledges, rolling,
-// the charged jump, a charge ring and a contact shadow.
+// the charged jump, a charge ring, a contact shadow, 12 loops to pick up, growth at 4 and 9
+// bands, safe pads for R and a full restart.
 
 import * as THREE from 'three';
 import config from '../data/config.json';
-import { STEP, charge, makeRng, newState, radius, resetBall, setStage, stageOf, update, type State } from './game/rules';
+import { STEP, charge, makeRng, newState, radius, recover, restart, stageOf, update, type State } from './game/rules';
 import { loadTuning, type ConfigJson } from './game/tuning';
 import { buildRoom, surfaceBelow } from './game/world';
 import { audioContext, clock, install, manual, params, seedFrom } from './hook';
@@ -18,11 +19,12 @@ const CAM = config.camera;
 const FONT = 'system-ui, sans-serif';
 const TITLE = document.title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const CONTROLS = [
-  'WASD / Arrows: roll', 'Hold Space: squash, let go to jump (tap = hop)', 'T: tap-to-charge mode',
-  '1 / 2 / 3: test size', 'R: back to start', 'P: pause &middot; M: mute',
+  'Collect rubber bands to grow and bounce higher', 'WASD / Arrows: roll', 'Hold Space: squash, let go to jump (tap = hop)',
+  'T: tap-to-charge mode', 'R: back to the last pad &middot; N twice: restart', 'P: pause &middot; M: mute',
 ];
 const TOUCH_CONTROLS = [
-  'Drag on the left: roll', 'Hold JUMP to squash, let go to jump', 'Tap JUMP for a small hop', '1 / 2 / 3: test size &middot; R: back to start', 'Best played sideways',
+  'Collect rubber bands to grow and bounce higher', 'Drag on the left: roll', 'Hold JUMP to squash, let go to jump',
+  'Tap JUMP for a small hop', 'R: back to the last pad &middot; &#8634; twice: restart', 'Best played sideways',
 ];
 const BAND_COLOURS = ['#d9473f', '#f2b134', '#3f88c5', '#44a36b', '#e86f2d', '#b05cc4', '#c9b38f'];
 
@@ -117,6 +119,39 @@ ball.castShadow = false; // the contact shadow below is the shadow players read
 body.add(ball);
 view.add(body);
 
+// Wraps: one band wound round the ball per pickup (children of the rolling mesh, so they roll).
+const wrapGeo = new THREE.TorusGeometry(0.5, 0.045, 8, 48);
+const wraps: THREE.Mesh[] = [];
+function addWrap(index: number): void {
+  const rng = makeRng(seedFrom(config.seed) * 97 + index);
+  const m = new THREE.Mesh(wrapGeo, new THREE.MeshStandardMaterial({ color: BAND_COLOURS[index % BAND_COLOURS.length], roughness: 0.5 }));
+  m.rotation.set(rng() * Math.PI, rng() * Math.PI, 0);
+  ball.add(m); wraps.push(m);
+}
+function clearWraps(): void { for (const m of wraps) ball.remove(m); wraps.length = 0; }
+
+// The loops to pick up: spinning bands hovering over their spots.
+const loopGeo = new THREE.TorusGeometry(0.28, 0.06, 10, 32);
+const loops = tuning.pickups.map((p, i) => {
+  const m = new THREE.Mesh(loopGeo, new THREE.MeshStandardMaterial({
+    color: BAND_COLOURS[i % BAND_COLOURS.length], roughness: 0.4, emissive: BAND_COLOURS[i % BAND_COLOURS.length], emissiveIntensity: 0.25,
+  }));
+  m.position.set(p.x, p.height + tuning.pickupHover, p.z);
+  m.castShadow = true;
+  view.add(m);
+  return m;
+});
+
+// Safe pads: flat rings on the surfaces R can return to; the current one glows.
+const pads = tuning.pads.map(p => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(p.radius * 0.8, p.radius, 48),
+    new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.25, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(p.x, p.height + 0.015, p.z);
+  view.add(m);
+  return m;
+});
+
 // Contact shadow: a soft dark disc on the surface straight below, smaller and fainter with height.
 const blobTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -191,15 +226,32 @@ function tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.
   o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
 }
 
+/** A soft pluck for a pickup, a little higher with each band. */
+function pluck(bands: number): void {
+  const f = 392 * 2 ** (bands / 12);
+  tone(f, 0.22, 'triangle', 0.3, 0.98);
+  tone(f * 2, 0.08, 'sine', 0.12);
+}
+/** A major chord at a growth threshold, higher for the bigger stage. */
+function chord(stage: number): void {
+  const root = 262 * 2 ** (stage * 5 / 12);
+  for (const k of [0, 4, 7, 12]) tone(root * 2 ** (k / 12), 0.9, 'triangle', 0.18);
+}
+
 // ---- Scenes ---------------------------------------------------------------------------
 type Scene = { update(dt: number): void; draw(): void };
 let scene = '', state: State = newState(tuning);
 let landSquash = 0; // seconds left on the landing squash (look only)
+let growPop = 0, banner = '', bannerTime = 0, restartArmed = 0, visR = 0.5;
+const GROW_POP = 0.35, BANNER_SECONDS = 1.6; // look only
 const camPos = new THREE.Vector3(), camAim = new THREE.Vector3();
 function reset(): void {
   ballMat.map = bandTexture(makeRng(seedFrom(config.seed)));
   ballMat.needsUpdate = true;
   state = newState(tuning);
+  clearWraps();
+  visR = radius(state, tuning);
+  banner = ''; bannerTime = 0; restartArmed = 0;
   snapCamera();
 }
 function camTarget(): [THREE.Vector3, THREE.Vector3] {
@@ -220,8 +272,19 @@ function render(): void {
   const land = landSquash > 0 ? 0.18 * (landSquash / 0.12) : 0;
   const sq = Math.max(0.28 * c, land);
   const sy = 1 - sq, sxz = 1 + sq * 0.5;
-  body.scale.set(sxz * r * 2, sy * r * 2, sxz * r * 2);
-  body.position.set(state.pos[0], state.pos[1] - r * (1 - sy), state.pos[2]);
+  // Growth widens the ball over a moment, with a small overshoot.
+  visR += (r - visR) * 0.25;
+  const pop = 1 + 0.12 * Math.sin((growPop / GROW_POP) * Math.PI);
+  const vr = visR * pop;
+  body.scale.set(sxz * vr * 2, sy * vr * 2, sxz * vr * 2);
+  body.position.set(state.pos[0], state.pos[1] - r + vr * sy, state.pos[2]);
+  // Loops: spin and bob; gone once taken.
+  loops.forEach((m, i) => {
+    m.visible = !state.taken[i] && scene !== 'title';
+    m.rotation.set(0.9, state.t * 2 + i, 0);
+    m.position.y = tuning.pickups[i].height + tuning.pickupHover + Math.sin(state.t * 3 + i) * 0.06;
+  });
+  pads.forEach((m, i) => { (m.material as THREE.MeshBasicMaterial).opacity = i === state.pad ? 0.6 : 0.2; });
   // Contact shadow on the surface below the ball's bottom.
   const bottom = state.pos[1] - r;
   const floorY = surfaceBelow(boxes, state.pos[0], state.pos[2], bottom + 0.01);
@@ -242,21 +305,31 @@ function render(): void {
   renderer.render(view, camera);
 }
 
+/** The HUD's next goal: how many bands until the next size. */
+function nextTarget(): string {
+  const next = tuning.stages[state.stage + 1];
+  if (!next) return state.pad === tuning.pads.length - 1 ? 'You reached the rim!' : 'Full size: reach the rim';
+  const need = next.minBands - state.bands;
+  return `${need} more for ${next.name}`;
+}
+
 function hud(): string {
   const st = stageOf(state, tuning);
   const rise = state.lastRise < 0 ? '&ndash;' : state.lastRise.toFixed(2);
   const pct = Math.round(charge(state, tuning) * 100);
   return `<div style="position:fixed;left:calc(16px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));line-height:1.5">
       <div style="font-size:26px;font-weight:700">${st.name}</div>
-      <div>Size ${st.diameter.toFixed(1)} &middot; full jump ${st.maxRise.toFixed(1)}</div>
-      <div style="opacity:.8">Test sizes: 1 / 2 / 3</div></div>
+      <div style="font-size:20px"><b>${state.bands}</b> / ${tuning.pickups.length} bands</div>
+      <div style="opacity:.85">${nextTarget()}</div></div>
+    ${bannerTime > 0 ? `<div style="position:fixed;left:0;right:0;top:34%;text-align:center;font-size:min(56px,12vw);font-weight:800;color:#ffd34d">${banner}</div>` : ''}
+    ${restartArmed > 0 ? `<div style="position:fixed;left:0;right:0;top:48%;text-align:center;font-size:20px;font-weight:700">${touch.visible() ? 'Tap &#8634; again to restart the room' : 'Press N again to restart the room'}</div>` : ''}
     <div style="position:fixed;right:calc(16px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));text-align:right;line-height:1.5">
       <div>Last rise <b>${rise}</b> (${Math.round(state.lastCharge * 100)}% charge)</div>
       <div>Jumps ${state.jumps}</div>
       ${touch.visible() ? '' : `<div>${state.tapMode ? 'Tap-to-charge: ON (T)' : 'Hold to charge (T to toggle)'}</div>`}
       ${state.jump === 'charging' ? `<div>Charge ${pct}%</div>` : ''}</div>
     ${touch.visible() ? '' : `<div style="position:fixed;left:0;right:0;bottom:10px;text-align:center;opacity:.75;font-size:15px">
-      WASD/Arrows roll &middot; Hold Space to squash, let go to jump &middot; R start &middot; P pause &middot; M mute</div>`}`;
+      WASD/Arrows roll &middot; Hold Space to squash, let go to jump &middot; R last pad &middot; N twice restart &middot; P pause &middot; M mute</div>`}`;
 }
 
 const scenes: Record<string, Scene> = {
@@ -275,17 +348,25 @@ const scenes: Record<string, Scene> = {
     update(dt) {
       if (pressed('KeyP') || pressed('Escape')) { scene = 'pause'; return; }
       if (pressed('KeyT')) { state.tapMode = !state.tapMode; state.toggleHeld = false; }
-      if (pressed('KeyR')) { resetBall(state, tuning); snapCamera(); }
-      for (const [i, code] of ['Digit1', 'Digit2', 'Digit3'].entries()) if (pressed(code)) setStage(state, tuning, i);
+      if (pressed('KeyR')) { recover(state, tuning); snapCamera(); }
+      if (pressed('KeyN')) {
+        if (restartArmed > 0) { restart(state, tuning); clearWraps(); visR = radius(state, tuning); restartArmed = 0; snapCamera(); tone(262, 0.3, 'triangle', 0.25); }
+        else restartArmed = tuning.restartConfirmSeconds;
+      }
+      restartArmed = Math.max(0, restartArmed - dt);
       const x = (held('ArrowRight', 'KeyD') ? 1 : 0) - (held('ArrowLeft', 'KeyA') ? 1 : 0) + touch.stick.x;
       const z = (held('ArrowDown', 'KeyS') ? 1 : 0) - (held('ArrowUp', 'KeyW') ? 1 : 0) + touch.stick.z;
       update(state, { x, z, jumpDown: held('Space'), jumpPressed: pressed('Space') }, tuning, boxes, dt);
       for (const e of state.events) {
         if (e.type === 'jump') tone(220 + 330 * e.charge, 0.18, 'triangle', 0.25, 1.8);
         if (e.type === 'respawn') { tone(330, 0.25, 'sine', 0.25, 0.5); snapCamera(); }
+        if (e.type === 'pickup') { addWrap(e.index); pluck(e.bands); }
+        if (e.type === 'grow') { growPop = GROW_POP; banner = `${tuning.stages[e.stage].name}!`; bannerTime = BANNER_SECONDS; chord(e.stage); }
         if (e.type === 'land' && e.speed > 3) { tone(90, 0.12, 'sine', Math.min(0.4, e.speed / 30)); landSquash = 0.12; }
       }
       landSquash = Math.max(0, landSquash - dt);
+      growPop = Math.max(0, growPop - dt);
+      bannerTime = Math.max(0, bannerTime - dt);
       const [p, a] = camTarget();
       const f = 1 - Math.exp(-dt / CAM.lag);
       camPos.lerp(p, f); camAim.lerp(a, f);

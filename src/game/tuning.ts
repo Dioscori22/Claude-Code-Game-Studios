@@ -21,6 +21,22 @@ export interface Ledge {
   d: number;
 }
 
+/** A band to pick up: hovers over the surface at height. */
+export interface Pickup {
+  x: number;
+  z: number;
+  height: number;
+}
+
+/** A spot R returns the ball to. */
+export interface SafePad {
+  name: string;
+  x: number;
+  z: number;
+  height: number;
+  radius: number;
+}
+
 /** Every value the rules read. */
 export interface Tuning {
   stages: Stage[];
@@ -37,6 +53,11 @@ export interface Tuning {
   floorRestitution: number;
   minBounceSpeed: number;
   wallRestitution: number;
+  pickupRadius: number;
+  pickupHover: number;
+  pickups: Pickup[];
+  pads: SafePad[];
+  restartConfirmSeconds: number;
   room: {
     width: number; depth: number; wallHeight: number;
     /** Invisible walls run up to here, so no jump leaves the room. */
@@ -56,6 +77,9 @@ export interface ConfigJson {
   jump: Record<'full_charge_seconds' | 'hop_fraction' | 'gravity' | 'coyote_seconds' | 'buffer_seconds', Knob>;
   roll: Record<'max_speed' | 'accel' | 'brake' | 'air_control' | 'charge_move_factor', Knob>;
   bounce: Record<'floor_restitution' | 'min_bounce_speed' | 'wall_restitution', Knob>;
+  pickups: { radius: Knob; hover: Knob; list: Pickup[] };
+  safe_pads: { list: SafePad[] };
+  restart_confirm_seconds: Knob;
   room: { width: number; depth: number; wall_height: number; barrier_height: number; fall_limit: number; start: { x: number; z: number }; ledges: Ledge[] };
 }
 
@@ -78,6 +102,11 @@ export function loadTuning(c: ConfigJson): Tuning {
     floorRestitution: c.bounce.floor_restitution.value,
     minBounceSpeed: c.bounce.min_bounce_speed.value,
     wallRestitution: c.bounce.wall_restitution.value,
+    pickupRadius: c.pickups.radius.value,
+    pickupHover: c.pickups.hover.value,
+    pickups: c.pickups.list,
+    pads: c.safe_pads.list,
+    restartConfirmSeconds: c.restart_confirm_seconds.value,
     room: {
       width: c.room.width, depth: c.room.depth, wallHeight: c.room.wall_height,
       barrierHeight: c.room.barrier_height, fallLimit: c.room.fall_limit,

@@ -63,3 +63,19 @@ test('arrow keys and WASD both roll the ball', async ({ page }) => {
   expect(moved.left).toBeLessThan(-1);
   expect(moved.up).toBeLessThan(-1);
 });
+
+test('rolling into the first loop winds it on and the HUD counts it', async ({ page }) => {
+  const errors = await open(page, 'manual=1');
+  const bands = await page.evaluate(() => {
+    const g = window.game!;
+    g.press('Enter'); g.step(1, false);
+    g.hold('ArrowLeft', true); g.hold('ArrowUp', true);
+    for (let i = 0; i < 90 && (g.state as { bands: number }).bands === 0; i++) g.step(1, false);
+    g.hold('ArrowLeft', false); g.hold('ArrowUp', false);
+    g.step(1);
+    return (g.state as { bands: number }).bands;
+  });
+  expect(bands).toBe(1);
+  await expect(page.getByText('3 more for Hopper')).toBeVisible();
+  expect(errors).toEqual([]);
+});
