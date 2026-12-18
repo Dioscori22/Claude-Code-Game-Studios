@@ -1,0 +1,323 @@
+// The page: screen, input, sound, scenes and the loop, drawn with three.js. The rules are in
+// game/rules.ts; what the checks drive is in hook.ts. Band Together milestone 1, the movement
+// test room (predevelopment plan pages 2 and 4): a plain room, a ball, two ledges, rolling,
+// the charged jump, a charge ring and a contact shadow.
+
+import * as THREE from 'three';
+import config from '../data/config.json';
+import { STEP, charge, makeRng, newState, radius, resetBall, setStage, stageOf, update, type State } from './game/rules';
+import { loadTuning, type ConfigJson } from './game/tuning';
+import { buildRoom, surfaceBelow } from './game/world';
+import { audioContext, clock, install, manual, params, seedFrom } from './hook';
+
+// ---- Values: data/config.json holds every tuning value ----------------------------------
+const tuning = loadTuning(config as ConfigJson);
+const boxes = buildRoom(tuning);
+const CAM = config.camera;
+const ASPECT = 16 / 9;
+const FONT = 'system-ui, sans-serif';
+const TITLE = document.title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const CONTROLS = [
+  'WASD / Arrows: roll', 'Hold Space: squash, let go to jump (tap = hop)', 'T: tap-to-charge mode',
+  '1 / 2 / 3: test size', 'R: back to start', 'P: pause &middot; M: mute',
+];
+const BAND_COLOURS = ['#d9473f', '#f2b134', '#3f88c5', '#44a36b', '#e86f2d', '#b05cc4', '#c9b38f'];
+
+// ---- Screen ---------------------------------------------------------------------------
+const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(devicePixelRatio || 1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap; // soft since r182
+const view = new THREE.Scene();
+view.background = new THREE.Color('#2a2420');
+const camera = new THREE.PerspectiveCamera(CAM.fov, ASPECT, 0.1, 200);
+view.add(new THREE.HemisphereLight('#fff6e8', '#5a4636', 1.4));
+const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+sun.position.set(tuning.room.width * 0.3, 14, tuning.room.depth + 4);
+sun.target.position.set(tuning.room.width / 2, 0, tuning.room.depth / 2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
+view.add(sun, sun.target);
+
+/** A canvas texture with the height written on it, for a ledge's front face. */
+function label(text: string): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(0,0,0,0)'; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#fff'; g.font = `bold 64px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 128, 64);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// The room: floor with a one-unit grid, walls, ledges with their heights on the front.
+const MAT = {
+  floor: new THREE.MeshStandardMaterial({ color: '#c49a6c', roughness: 0.9 }),
+  wall: new THREE.MeshStandardMaterial({ color: '#8c6d52', roughness: 0.9 }),
+  ledge: new THREE.MeshStandardMaterial({ color: '#7f93a8', roughness: 0.7 }),
+};
+for (const b of boxes) {
+  const size = [0, 1, 2].map(i => b.max[i] - b.min[i]);
+  const isFloor = b.name === 'floor';
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], size[2]),
+    isFloor ? MAT.floor : b.kind === 'wall' ? MAT.wall : MAT.ledge);
+  mesh.position.set((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
+  mesh.receiveShadow = true;
+  mesh.castShadow = b.kind !== 'wall' && !isFloor;
+  mesh.visible = b.name !== 'wall-front'; // the camera looks over it; it still collides
+  view.add(mesh);
+  if (b.kind === 'ground' && !isFloor) {
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8),
+      new THREE.MeshBasicMaterial({ map: label(`${b.max[1]}`), transparent: true }));
+    tag.position.set((b.min[0] + b.max[0]) / 2, b.max[1] / 2, b.max[2] + 0.01);
+    view.add(tag);
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: '#dfe8f0' }));
+    edge.position.copy(mesh.position);
+    view.add(edge);
+  }
+}
+const grid = new THREE.GridHelper(Math.max(tuning.room.width, tuning.room.depth), Math.max(tuning.room.width, tuning.room.depth), '#9c7a55', '#a98763');
+grid.position.set(Math.max(tuning.room.width, tuning.room.depth) / 2, 0.002, Math.max(tuning.room.width, tuning.room.depth) / 2);
+view.add(grid);
+
+/** The ball's look: bands as great circles in random directions, from the game's seed. */
+function bandTexture(rng: () => number): THREE.Texture {
+  const W = 512, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#c9a77a'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 14; i++) {
+    const n = new THREE.Vector3(rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1).normalize();
+    g.strokeStyle = BAND_COLOURS[i % BAND_COLOURS.length];
+    g.lineWidth = 9 + rng() * 6;
+    g.beginPath();
+    for (let x = 0; x <= W; x += 4) {
+      const lon = (x / W) * Math.PI * 2;
+      // a great circle: points p with p . n = 0, solved for latitude at each longitude
+      const lat = Math.atan2(-(n.x * Math.cos(lon) + n.z * Math.sin(lon)), n.y || 1e-6);
+      const y = (0.5 - lat / Math.PI) * H;
+      if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// The ball: squash lives on `body` (never rotated), rolling on `ball` inside it.
+const body = new THREE.Group();
+const ballMat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5, 48, 24), ballMat);
+ball.castShadow = false; // the contact shadow below is the shadow players read
+body.add(ball);
+view.add(body);
+
+// Contact shadow: a soft dark disc on the surface straight below, smaller and fainter with height.
+const blobTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!, grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(0,0,0,0.75)'); grad.addColorStop(0.6, 'rgba(0,0,0,0.4)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }));
+shadow.rotation.x = -Math.PI / 2;
+view.add(shadow);
+
+// Charge ring: a flat ring round the ball's base that fills clockwise as the charge builds.
+const RING_SEGMENTS = 64;
+const ringBack = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, RING_SEGMENTS),
+  new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35, depthWrite: false }));
+const ringFill = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, RING_SEGMENTS, 1, Math.PI / 2, -Math.PI * 2),
+  new THREE.MeshBasicMaterial({ color: '#ffd34d', depthWrite: false, side: THREE.DoubleSide }));
+const ring = new THREE.Group();
+ring.add(ringBack, ringFill);
+ring.rotation.x = -Math.PI / 2;
+view.add(ring);
+
+const words = document.createElement('div');
+words.style.cssText = `position:fixed;inset:0;color:#fff;font:18px ${FONT};pointer-events:none;
+  text-shadow:0 1px 3px #000a`;
+document.body.appendChild(words);
+let shown = '';
+function say(html: string): void { if (html !== shown) { words.innerHTML = html; shown = html; } }
+
+function fit(): void {
+  const w = Math.min(innerWidth, innerHeight * ASPECT), h = w / ASPECT;
+  renderer.setSize(Math.round(w), Math.round(h));
+  canvas.style.marginTop = `${Math.max(0, Math.floor((innerHeight - h) / 2))}px`;
+  if (scene) scenes[scene].draw();
+}
+
+// ---- Input: keys by position (event.code), OS key repeat ignored ------------------------
+const down = new Set<string>(), hit = new Set<string>();
+const pressed = (code: string): boolean => hit.has(code);
+const held = (...codes: string[]): boolean => codes.some(c => down.has(c));
+addEventListener('keydown', e => {
+  startAudio();
+  if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+addEventListener('keyup', e => down.delete(e.code));
+addEventListener('pointerup', () => startAudio());
+addEventListener('blur', () => down.clear());
+
+// ---- Sound: placeholder blips, started on the first gesture, mute on M -------------------
+let audio: { ac: AudioContext; out: GainNode } | null = null, muted = false;
+function startAudio(): void {
+  if (!audio) {
+    const ac = audioContext();
+    const out = ac.createGain(); out.gain.value = muted ? 0 : config.volume.value;
+    out.connect(ac.destination); audio = { ac, out };
+  }
+  if (audio.ac.state === 'suspended') void audio.ac.resume();
+}
+function setMuted(m: boolean): void { muted = m; if (audio) audio.out.gain.value = m ? 0 : config.volume.value; }
+function tone(freq: number, dur: number, type: OscillatorType = 'sine', vol = 0.3, slide = 1): void {
+  if (!audio || muted) return;
+  const t = audio.ac.currentTime, o = audio.ac.createOscillator(), g = audio.ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audio.out); o.start(t); o.stop(t + dur);
+}
+
+// ---- Scenes ---------------------------------------------------------------------------
+type Scene = { update(dt: number): void; draw(): void };
+let scene = '', state: State = newState(tuning);
+let landSquash = 0; // seconds left on the landing squash (look only)
+const camPos = new THREE.Vector3(), camAim = new THREE.Vector3();
+function reset(): void {
+  ballMat.map = bandTexture(makeRng(seedFrom(config.seed)));
+  ballMat.needsUpdate = true;
+  state = newState(tuning);
+  snapCamera();
+}
+function camTarget(): [THREE.Vector3, THREE.Vector3] {
+  const aim = new THREE.Vector3(state.pos[0], Math.min(state.pos[1], 2), state.pos[2] - 1);
+  return [aim.clone().add(new THREE.Vector3(0, CAM.height, CAM.back)), aim];
+}
+function snapCamera(): void { const [p, a] = camTarget(); camPos.copy(p); camAim.copy(a); }
+
+let lastPos = [0, 0, 0];
+function render(): void {
+  const r = radius(state, tuning);
+  const c = charge(state, tuning);
+  // Rolling: turn the ball by the distance moved over the ground, about the axis up x motion.
+  const dx = state.pos[0] - lastPos[0], dz = state.pos[2] - lastPos[2], d = Math.hypot(dx, dz);
+  if (d > 1e-6 && d < 2) ball.rotateOnWorldAxis(new THREE.Vector3(dz / d, 0, -dx / d), d / r);
+  lastPos = [...state.pos];
+  // Squash: down and wider while charging, a short squash on a hard landing.
+  const land = landSquash > 0 ? 0.18 * (landSquash / 0.12) : 0;
+  const sq = Math.max(0.28 * c, land);
+  const sy = 1 - sq, sxz = 1 + sq * 0.5;
+  body.scale.set(sxz * r * 2, sy * r * 2, sxz * r * 2);
+  body.position.set(state.pos[0], state.pos[1] - r * (1 - sy), state.pos[2]);
+  // Contact shadow on the surface below the ball's bottom.
+  const bottom = state.pos[1] - r;
+  const floorY = surfaceBelow(boxes, state.pos[0], state.pos[2], bottom + 0.01);
+  const h = Math.max(0, bottom - floorY);
+  const k = 1 / (1 + h * 0.6);
+  shadow.position.set(state.pos[0], floorY + 0.01, state.pos[2]);
+  shadow.scale.setScalar(r * 2.1 * (0.5 + 0.5 * k));
+  (shadow.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.65 * k;
+  // Charge ring at the ball's base.
+  ring.visible = state.jump === 'charging';
+  ring.position.set(state.pos[0], floorY + 0.02, state.pos[2]);
+  ring.scale.setScalar(r * 2);
+  ringFill.geometry.setDrawRange(0, 6 * Math.round(RING_SEGMENTS * c));
+  (ringFill.material as THREE.MeshBasicMaterial).color.set(c >= 1 ? '#7dff8a' : '#ffd34d');
+  body.visible = shadow.visible = scene !== 'title';
+  if (scene === 'title') ring.visible = false;
+  camera.position.copy(camPos); camera.lookAt(camAim);
+  renderer.render(view, camera);
+}
+
+function hud(): string {
+  const st = stageOf(state, tuning);
+  const rise = state.lastRise < 0 ? '&ndash;' : state.lastRise.toFixed(2);
+  const pct = Math.round(charge(state, tuning) * 100);
+  return `<div style="position:fixed;left:16px;top:12px;line-height:1.5">
+      <div style="font-size:26px;font-weight:700">${st.name}</div>
+      <div>Size ${st.diameter.toFixed(1)} &middot; full jump ${st.maxRise.toFixed(1)}</div>
+      <div style="opacity:.8">Test sizes: 1 / 2 / 3</div></div>
+    <div style="position:fixed;right:16px;top:12px;text-align:right;line-height:1.5">
+      <div>Last rise <b>${rise}</b> (${Math.round(state.lastCharge * 100)}% charge)</div>
+      <div>Jumps ${state.jumps}</div>
+      <div>${state.tapMode ? 'Tap-to-charge: ON (T)' : 'Hold to charge (T to toggle)'}</div>
+      ${state.jump === 'charging' ? `<div>Charge ${pct}%</div>` : ''}</div>
+    <div style="position:fixed;left:0;right:0;bottom:10px;text-align:center;opacity:.75;font-size:15px">
+      WASD/Arrows roll &middot; Hold Space to squash, let go to jump &middot; R start &middot; P pause &middot; M mute</div>`;
+}
+
+const scenes: Record<string, Scene> = {
+  title: {
+    update() { if (pressed('Enter') || pressed('Space')) { reset(); tone(440, 0.1); scene = 'play'; } },
+    draw() {
+      say(`<div style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;background:#0006">
+        <div style="font-size:48px;font-weight:800">${TITLE}</div>
+        <div style="opacity:.8;margin-bottom:.6em">Movement test room</div>
+        ${CONTROLS.map(c => `<div>${c}</div>`).join('')}
+        <div style="margin-top:.8em;font-weight:700">Enter to start</div></div>`);
+      render();
+    },
+  },
+  play: {
+    update(dt) {
+      if (pressed('KeyP') || pressed('Escape')) { scene = 'pause'; return; }
+      if (pressed('KeyT')) { state.tapMode = !state.tapMode; state.toggleHeld = false; }
+      if (pressed('KeyR')) { resetBall(state, tuning); snapCamera(); }
+      for (const [i, code] of ['Digit1', 'Digit2', 'Digit3'].entries()) if (pressed(code)) setStage(state, tuning, i);
+      const x = (held('ArrowRight', 'KeyD') ? 1 : 0) - (held('ArrowLeft', 'KeyA') ? 1 : 0);
+      const z = (held('ArrowDown', 'KeyS') ? 1 : 0) - (held('ArrowUp', 'KeyW') ? 1 : 0);
+      update(state, { x, z, jumpDown: held('Space'), jumpPressed: pressed('Space') }, tuning, boxes, dt);
+      for (const e of state.events) {
+        if (e.type === 'jump') tone(220 + 330 * e.charge, 0.18, 'triangle', 0.25, 1.8);
+        if (e.type === 'land' && e.speed > 3) { tone(90, 0.12, 'sine', Math.min(0.4, e.speed / 30)); landSquash = 0.12; }
+      }
+      landSquash = Math.max(0, landSquash - dt);
+      const [p, a] = camTarget();
+      const f = 1 - Math.exp(-dt / CAM.lag);
+      camPos.lerp(p, f); camAim.lerp(a, f);
+    },
+    draw() { say(hud()); render(); },
+  },
+  pause: {
+    update() { if (pressed('KeyP') || pressed('Escape')) scene = 'play'; },
+    draw() { say(hud() + '<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;background:#0005">Paused</div>'); render(); },
+  },
+};
+
+// ---- Loop: three.js's animation loop and Timer, fixed step, frame time clamped ------------
+function step(): void {
+  if (pressed('KeyM')) setMuted(!muted);
+  scenes[scene].update(STEP);
+  hit.clear();
+}
+const timer = new THREE.Timer();
+timer.connect(document);
+let last = clock.now(), acc = 0;
+function tick(): void {
+  last = clock.now();
+  timer.update(last * 1000);
+  acc += Math.min(timer.getDelta(), 0.25);
+  while (acc >= STEP) { step(); acc -= STEP; }
+  scenes[scene].draw();
+}
+// A headless browser runs timers but few animation frames: tick from a timer when frames stop.
+function fallback(): void { if (document.visibilityState === 'visible' && clock.now() - last > 0.1) tick(); }
+
+install({
+  get scene() { return scene; },
+  get state() { return state; },
+  press(code) { hit.add(code); },
+  hold(code, on) { if (on) down.add(code); else down.delete(code); },
+  step(n = 1, draw = true) { for (let i = 0; i < n; i++) step(); if (draw) scenes[scene].draw(); },
+});
+
+reset();
+const asked = params.get('scene');
+scene = asked && asked in scenes ? asked : 'title';
+addEventListener('resize', fit); fit();
+if (manual) scenes[scene].draw();
+else { timer.update(clock.now() * 1000); renderer.setAnimationLoop(tick); setInterval(fallback, 50); }

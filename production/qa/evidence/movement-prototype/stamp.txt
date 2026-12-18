@@ -1,0 +1,5 @@
+Reviewed-Content-Hash: src/main.ts 311c02c93cb5964ec55f10e22d0b67f9c51cf1d5
+Reviewed-Content-Hash: src/game/rules.ts ee92de90032b852ba86713de39c40aebe69aa0c2
+Reviewed-Content-Hash: src/game/tuning.ts fd35347620482c0f6f900d364c42ed648181bbed
+Reviewed-Content-Hash: src/game/world.ts cddeec0b6e6018f47b5816e6cf24603b17c32f55
+Reviewed-Content-Hash: data/config.json dcb9b8881169dc59ae8796a91a4ec52038d58b59
